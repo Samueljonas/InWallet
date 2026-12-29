@@ -98,7 +98,7 @@ function getBaseUrl(): string {
   console.error(
     "[InWallet] EXPO_PUBLIC_API_URL não configurada no build de produção.",
   );
-  return "https://api.inwallet.app";
+  return "https://inwallet-api.onrender.com";
 }
 
 export const API_BASE_URL = getBaseUrl();
