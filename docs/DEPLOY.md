@@ -47,7 +47,21 @@ DEFAULT_FROM_EMAIL=InWallet <noreply@seudominio.com.br>
 
 ---
 
-## 2. Deploy com Docker & Docker Compose (VPS / Cloud)
+## 2. Deploy Rápido no Render (Blueprint `render.yaml`)
+
+O projeto inclui [`render.yaml`](../render.yaml) pronto para subir o **Backend Docker** + **PostgreSQL gerenciado** com HTTPS automático:
+
+1. Acesse [dashboard.render.com](https://dashboard.render.com) → **New +** → **Blueprint**.
+2. Conecte o repositório `Samueljonas/InWallet` e selecione a branch desejada.
+3. O Render cria automaticamente `inwallet-db` (PostgreSQL), `inwallet-api` (Docker), `DATABASE_URL` e `SECRET_KEY`.
+4. Preencha as variáveis opcionais solicitadas (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_WEB_URL`, SMTP) e clique em **Apply**.
+5. Teste a API no ar em `https://inwallet-api.onrender.com/api/v1/health/` e as páginas legais em `/privacy-policy/` e `/account-deletion/`.
+
+> **Dica para Play Store:** o plano Free do Render hiberna após 15 minutos sem tráfego. Antes de iniciar o Teste Fechado na Google Play, faça upgrade do Web Service para o plano **Starter**.
+
+---
+
+## 3. Deploy com Docker & Docker Compose (VPS / Cloud)
 
 O projeto já conta com [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml) e [`.dockerignore`](../.dockerignore) configurados com:
 - Usuário não-root (`appuser`)

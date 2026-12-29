@@ -1,0 +1,51 @@
+databases:
+  - name: inwallet-db
+    databaseName: inwallet
+    user: inwallet
+    plan: free
+
+services:
+  - type: web
+    name: inwallet-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health/
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: inwallet-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
+      - key: ALLOW_SIMULATED_BILLING
+        value: "False"
+      - key: STRIPE_PRICE_ID_MONTHLY
+        value: "price_1Us3mn3HkP0QvnNQvscrLjHc"
+      - key: STRIPE_PRICE_ID_YEARLY
+        value: "price_1Us3mq3HkP0QvnNQwwoHpS2m"
+      - key: PIX_MERCHANT_KEY
+        value: "pagamentos@inwallet.app"
+      - key: PIX_MERCHANT_CITY
+        value: "SAO PAULO"
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
+      - key: FRONTEND_WEB_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
