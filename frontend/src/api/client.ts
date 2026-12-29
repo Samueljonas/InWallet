@@ -90,8 +90,15 @@ function getBaseUrl(): string {
   const match = scriptURL?.match(/\/\/([^:/]+)/);
   if (match?.[1]) return `http://${match[1]}:8000`;
 
-  // Fallback para celular físico na mesma rede Wi-Fi / emulador
-  return "http://192.168.0.109:8000";
+  if (__DEV__) {
+    // Fallback apenas em desenvolvimento local (celular físico na mesma rede Wi-Fi / emulador)
+    return "http://192.168.0.109:8000";
+  }
+
+  console.error(
+    "[InWallet] EXPO_PUBLIC_API_URL não configurada no build de produção.",
+  );
+  return "https://api.inwallet.app";
 }
 
 export const API_BASE_URL = getBaseUrl();

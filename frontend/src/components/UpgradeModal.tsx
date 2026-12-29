@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import {
+  Linking,
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -22,6 +22,8 @@ interface UpgradeModalProps {
   onSuccess?: () => void;
   onSubscribe?: (planType: "monthly" | "yearly") => void;
 }
+
+type PaymentMethod = "stripe" | "pix" | "credit_card";
 
 const PRO_BENEFITS: { icon: IconName; title: string; desc: string }[] = [
   {
@@ -47,7 +49,7 @@ const PRO_BENEFITS: { icon: IconName; title: string; desc: string }[] = [
   {
     icon: "spark",
     title: "Suporte Prioritário & Novidades Antecipadas",
-    desc: "Acesso em primeira mão ao hub de investimentos e novos recursos.",
+    desc: "Acesso em primeira mão a novos recursos e sincronização entre dispositivos.",
   },
 ];
 
@@ -57,12 +59,20 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   onSuccess,
   onSubscribe,
 }) => {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { colors, shadowCard, shadowHero } = useTheme();
   const styles = useStyles();
+
+  // Em builds nativos de produção (Google Play / App Store), oculta gateways externos
+  // para cumprir as diretrizes de cobrança das lojas sem risco de rejeição na revisão.
+  const isStoreCompliantNative =
+    Platform.OS !== "web" &&
+    !__DEV__ &&
+    process.env.EXPO_PUBLIC_ENABLE_NATIVE_EXTERNAL_CHECKOUT !== "true";
+
   const [step, setStep] = useState<"plans" | "checkout">("plans");
   const [selectedPlan, setSelectedPlan] = useState<"monthly" | "yearly">("yearly");
-  const [paymentMethod, setPaymentMethod] = useState<"pix" | "credit_card">("pix");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("stripe");
   const [subscribing, setSubscribing] = useState(false);
 
   // Pix state
@@ -73,7 +83,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   } | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
 
-  // Credit Card state
+  // Dev sandbox credit card state (apenas __DEV__)
   const [cardHolder, setCardHolder] = useState("");
   const [cardNumber, setCardNumber] = useState("");
   const [cardExpiry, setCardExpiry] = useState("");
@@ -86,6 +96,25 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
     onClose();
   }
 
+  async function handleSyncStatus() {
+    try {
+      setSubscribing(true);
+      await refreshUser();
+      if (user?.is_pro) {
+        notify("Assinatura ativa", "Seu acesso InWallet PRO está sincronizado.");
+        onSuccess?.();
+        resetAndClose();
+      } else {
+        notify(
+          "Status atualizado",
+          "Sua conta permanece no plano Gratuito neste momento."
+        );
+      }
+    } finally {
+      setSubscribing(false);
+    }
+  }
+
   async function handleProceedToCheckout() {
     if (onSubscribe) {
       onSubscribe(selectedPlan);
@@ -94,6 +123,36 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
     setStep("checkout");
     if (paymentMethod === "pix" && !pixTransaction) {
       await generatePixCheckout(selectedPlan);
+    }
+  }
+
+  async function handleStripeCheckout() {
+    try {
+      setSubscribing(true);
+      const { data } = await api.post("/accounts/api/v1/auth/subscription/checkout/", {
+        period: selectedPlan,
+        payment_method: "stripe",
+      });
+      const url: string | undefined = data.checkout_url;
+      if (!url) {
+        notify("Checkout indisponível", "Não foi possível obter o link do Stripe.");
+        return;
+      }
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.location.assign(url);
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch (err) {
+      notify(
+        "Stripe não configurado",
+        extractErrorMessage(
+          err,
+          "Configure STRIPE_SECRET_KEY no servidor ou utilize o pagamento via Pix."
+        )
+      );
+    } finally {
+      setSubscribing(false);
     }
   }
 
@@ -144,8 +203,11 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       resetAndClose();
     } catch (err) {
       notify(
-        "Erro na confirmação",
-        extractErrorMessage(err, "Não foi possível confirmar o pagamento Pix.")
+        "Aguardando confirmação",
+        extractErrorMessage(
+          err,
+          "Assim que o banco liquidar o Pix, seu acesso PRO será liberado automaticamente."
+        )
       );
     } finally {
       setSubscribing(false);
@@ -200,7 +262,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           {/* Header com Botão Fechar */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              {step === "checkout" && (
+              {step === "checkout" && !isStoreCompliantNative && (
                 <TouchableOpacity
                   onPress={() => setStep("plans")}
                   style={styles.backBtn}
@@ -229,7 +291,44 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
           >
-            {step === "plans" ? (
+            {isStoreCompliantNative ? (
+              <>
+                <Text style={styles.title}>Recursos do InWallet PRO</Text>
+                <Text style={styles.subtitle}>
+                  Conheça os recursos avançados disponíveis para contas com
+                  acesso InWallet PRO ativo.
+                </Text>
+
+                <View style={styles.benefitsList}>
+                  {PRO_BENEFITS.map((item, idx) => (
+                    <View key={idx} style={styles.benefitItem}>
+                      <View style={styles.benefitIconWrap}>
+                        <Icon name={item.icon} size={16} color={colors.primaryLight} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.benefitTitle}>{item.title}</Text>
+                        <Text style={styles.benefitDesc}>{item.desc}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+
+                <View style={[styles.pixBox, { marginTop: spacing.xl }]}>
+                  <Text style={styles.pixTitle}>Sincronização Multiplataforma</Text>
+                  <Text style={styles.pixDesc}>
+                    Contas InWallet PRO sincronizam automaticamente neste
+                    dispositivo. Caso sua conta já possua acesso PRO, toque
+                    abaixo para atualizar o status.
+                  </Text>
+                  <Button
+                    title="Sincronizar status da conta"
+                    loading={subscribing}
+                    onPress={handleSyncStatus}
+                    style={{ marginTop: spacing.md }}
+                  />
+                </View>
+              </>
+            ) : step === "plans" ? (
               <>
                 <Text style={styles.title}>
                   Desbloqueie o potencial completo das suas finanças
@@ -244,7 +343,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                   {PRO_BENEFITS.map((item, idx) => (
                     <View key={idx} style={styles.benefitItem}>
                       <View style={styles.benefitIconWrap}>
-                        <Icon name={item.icon} size={16} color={colors.primary} />
+                        <Icon name={item.icon} size={16} color={colors.primaryLight} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.benefitTitle}>{item.title}</Text>
@@ -328,8 +427,25 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                     : "Plano Mensal InWallet PRO • R$ 14,90 / mês"}
                 </Text>
 
-                {/* Seletor Pix vs Cartão */}
+                {/* Seletor Stripe vs Pix (e Cartão Sandbox apenas em __DEV__) */}
                 <View style={styles.methodTabs}>
+                  <TouchableOpacity
+                    style={[
+                      styles.methodTab,
+                      paymentMethod === "stripe" && styles.methodTabActive,
+                    ]}
+                    onPress={() => setPaymentMethod("stripe")}
+                  >
+                    <Text
+                      style={[
+                        styles.methodTabText,
+                        paymentMethod === "stripe" && styles.methodTabTextActive,
+                      ]}
+                    >
+                      Cartão (Stripe)
+                    </Text>
+                  </TouchableOpacity>
+
                   <TouchableOpacity
                     style={[
                       styles.methodTab,
@@ -346,31 +462,54 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                         paymentMethod === "pix" && styles.methodTabTextActive,
                       ]}
                     >
-                      Pix Instantâneo
+                      Pix EMV
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.methodTab,
-                      paymentMethod === "credit_card" && styles.methodTabActive,
-                    ]}
-                    onPress={() => setPaymentMethod("credit_card")}
-                  >
-                    <Text
+
+                  {__DEV__ && (
+                    <TouchableOpacity
                       style={[
-                        styles.methodTabText,
-                        paymentMethod === "credit_card" && styles.methodTabTextActive,
+                        styles.methodTab,
+                        paymentMethod === "credit_card" && styles.methodTabActive,
                       ]}
+                      onPress={() => setPaymentMethod("credit_card")}
                     >
-                      Cartão de Crédito
-                    </Text>
-                  </TouchableOpacity>
+                      <Text
+                        style={[
+                          styles.methodTabText,
+                          paymentMethod === "credit_card" && styles.methodTabTextActive,
+                        ]}
+                      >
+                        Sandbox
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
 
-                {paymentMethod === "pix" ? (
+                {paymentMethod === "stripe" ? (
                   <View style={styles.pixBox}>
                     <Text style={styles.pixTitle}>
-                      Pix Copia e Cola (Liberação Imediata)
+                      Checkout Hospedado Stripe (Assinatura Automática)
+                    </Text>
+                    <Text style={styles.pixDesc}>
+                      Você será redirecionado ao ambiente seguro oficial do Stripe
+                      para concluir sua assinatura recorrente com proteção PCI-DSS.
+                    </Text>
+                    <Button
+                      title={
+                        selectedPlan === "yearly"
+                          ? "Assinar com Stripe • R$ 119,00/ano"
+                          : "Assinar com Stripe • R$ 14,90/mês"
+                      }
+                      loading={subscribing}
+                      onPress={handleStripeCheckout}
+                      style={{ marginTop: spacing.lg }}
+                    />
+                  </View>
+                ) : paymentMethod === "pix" ? (
+                  <View style={styles.pixBox}>
+                    <Text style={styles.pixTitle}>
+                      Pix Copia e Cola (Padrão BR Code BACEN)
                     </Text>
                     <Text style={styles.pixDesc}>
                       Copie o código EMV abaixo e cole na opção "Pix Copia e Cola"
@@ -398,17 +537,26 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                       </Text>
                     </TouchableOpacity>
 
-                    <Button
-                      title="Já realizei o pagamento • Liberar PRO"
-                      loading={subscribing}
-                      onPress={handleConfirmPixPayment}
-                      style={{ marginTop: spacing.md }}
-                    />
+                    {__DEV__ ? (
+                      <Button
+                        title="Simular confirmação Pix (Dev)"
+                        loading={subscribing}
+                        onPress={handleConfirmPixPayment}
+                        style={{ marginTop: spacing.md }}
+                      />
+                    ) : (
+                      <Button
+                        title="Já paguei • Verificar liberação"
+                        loading={subscribing}
+                        onPress={handleSyncStatus}
+                        style={{ marginTop: spacing.md }}
+                      />
+                    )}
                   </View>
                 ) : (
                   <View style={styles.cardForm}>
                     <Input
-                      label="Nome impresso no cartão"
+                      label="Nome impresso no cartão (Sandbox Dev)"
                       placeholder="Ex.: SAMUEL SILVA"
                       value={cardHolder}
                       onChangeText={setCardHolder}
@@ -448,8 +596,8 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                     <Button
                       title={
                         selectedPlan === "yearly"
-                          ? "Pagar R$ 119,00 e Ativar PRO"
-                          : "Pagar R$ 14,90 e Ativar PRO"
+                          ? "Testar R$ 119,00 (Sandbox)"
+                          : "Testar R$ 14,90 (Sandbox)"
                       }
                       loading={subscribing}
                       onPress={handleCardCheckout}
@@ -610,7 +758,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     borderRadius: radius.pill,
   },
   discountTagText: {
-    color: colors.white,
+    color: colors.onPrimary,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.4,
@@ -629,6 +777,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     fontSize: 20,
     fontWeight: "700",
     color: colors.primaryLight,
+    fontVariant: ["tabular-nums"],
   },
   planPeriod: {
     fontSize: 13,
@@ -663,12 +812,12 @@ const useStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.primary,
   },
   methodTabText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: "600",
     color: colors.textMuted,
   },
   methodTabTextActive: {
-    color: colors.white,
+    color: colors.onPrimary,
   },
   pixBox: {
     backgroundColor: colors.surfaceAlt,

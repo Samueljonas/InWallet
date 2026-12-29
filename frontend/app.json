@@ -1,11 +1,17 @@
 {
   "expo": {
-    "name": "frontend",
-    "slug": "frontend",
+    "name": "InWallet",
+    "slug": "inwallet",
+    "scheme": "inwallet",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#111315"
+    },
     "androidNavigationBar": {
       "visible": "always",
       "barStyle": "light-content",
@@ -13,12 +19,15 @@
     },
     "ios": {
       "supportsTablet": true,
-      "userInterfaceStyle": "dark"
+      "bundleIdentifier": "com.inwallet.app",
+      "userInterfaceStyle": "automatic"
     },
     "android": {
-      "userInterfaceStyle": "dark",
+      "package": "com.inwallet.app",
+      "versionCode": 1,
+      "userInterfaceStyle": "automatic",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#111315",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
