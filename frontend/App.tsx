@@ -7,6 +7,7 @@ import {
   ThemeProvider,
   useTheme,
 } from "./src/contexts/ThemeContext";
+import { ToastProvider } from "./src/contexts/ToastContext";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -117,10 +118,12 @@ function ThemedStatusBar() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <ThemedStatusBar />
-        <MainNavigator />
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <ThemedStatusBar />
+          <MainNavigator />
+        </AuthProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

@@ -156,7 +156,64 @@ export function confirmAction(
   });
 }
 
-export function notify(title: string, message: string) {
+export type ToastTone = "success" | "error" | "warning" | "info";
+
+export interface ToastPayload {
+  title: string;
+  message: string;
+  tone?: ToastTone;
+  duration?: number;
+}
+
+type ToastHandler = (payload: ToastPayload) => void;
+let activeToastHandler: ToastHandler | null = null;
+
+export function registerToastHandler(fn: ToastHandler | null) {
+  activeToastHandler = fn;
+}
+
+function inferToastTone(title: string): ToastTone {
+  const lower = title.toLowerCase();
+  if (
+    lower.includes("erro") ||
+    lower.includes("inválid") ||
+    lower.includes("recusad") ||
+    lower.includes("não foi possível") ||
+    lower.includes("falha")
+  ) {
+    return "error";
+  }
+  if (
+    lower.includes("atenção") ||
+    lower.includes("aguardando") ||
+    lower.includes("curta") ||
+    lower.includes("incomplet") ||
+    lower.includes("indisponível")
+  ) {
+    return "warning";
+  }
+  if (
+    lower.includes("sucesso") ||
+    lower.includes("atualizad") ||
+    lower.includes("ativ") ||
+    lower.includes("copiado") ||
+    lower.includes("salvo") ||
+    lower.includes("criad")
+  ) {
+    return "success";
+  }
+  return "info";
+}
+
+export function notify(title: string, message: string, tone?: ToastTone) {
+  if (activeToastHandler) {
+    activeToastHandler({
+      title,
+      message,
+      tone: tone ?? inferToastTone(title),
+    });
+    return;
+  }
   if (Platform.OS === "web") {
     window.alert(`${title}\n\n${message}`);
   } else {

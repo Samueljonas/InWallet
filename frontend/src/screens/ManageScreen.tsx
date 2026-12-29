@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  Platform,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -25,7 +22,8 @@ import {
 } from "../components/ui";
 import { LegalDocType, LegalModal } from "../components/LegalModal";
 import { UpgradeModal } from "../components/UpgradeModal";
-import { Icon } from "../components/Icon";
+import { AccountSecurityScreen } from "./AccountSecurityScreen";
+import { Icon, IconName } from "../components/Icon";
 import { radius, spacing } from "../theme";
 import { createThemedStyles, useTheme } from "../contexts/ThemeContext";
 import {
@@ -38,7 +36,13 @@ import {
   parseAmount,
 } from "../utils/format";
 
-type Segment = "accounts" | "categories" | "budgets";
+type ManageView =
+  | "menu"
+  | "accounts"
+  | "categories"
+  | "budgets"
+  | "subscription"
+  | "security";
 
 interface RowProps {
   title: string;
@@ -108,7 +112,7 @@ const ItemRow: React.FC<RowProps> = (p) => {
             onPress={p.onStartEdit}
             hitSlop={8}
             style={styles.iconBtn}
-            accessibilityLabel="Editar lançamento"
+            accessibilityLabel="Editar item"
             accessibilityRole="button"
           >
             <Icon name="edit" size={14} color={colors.textMuted} />
@@ -117,7 +121,7 @@ const ItemRow: React.FC<RowProps> = (p) => {
             onPress={p.onDelete}
             hitSlop={8}
             style={styles.iconBtn}
-            accessibilityLabel="Excluir lançamento"
+            accessibilityLabel="Excluir item"
             accessibilityRole="button"
           >
             <Icon name="trash" size={14} color={colors.expense} />
@@ -128,14 +132,62 @@ const ItemRow: React.FC<RowProps> = (p) => {
   );
 };
 
+interface MenuRowProps {
+  icon: IconName;
+  title: string;
+  subtitle?: string;
+  tag?: string;
+  proTag?: boolean;
+  onPress: () => void;
+  last?: boolean;
+}
+
+const MenuRow: React.FC<MenuRowProps> = ({
+  icon,
+  title,
+  subtitle,
+  tag,
+  proTag,
+  onPress,
+  last,
+}) => {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <TouchableOpacity
+      style={[styles.menuRow, !last && styles.menuRowBorder]}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+    >
+      <View style={styles.menuIconWrap}>
+        <Icon name={icon} size={16} color={colors.textMuted} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.menuTitle}>{title}</Text>
+        {!!subtitle && <Text style={styles.menuSubtitle}>{subtitle}</Text>}
+      </View>
+      {proTag && (
+        <View style={styles.proPill}>
+          <Text style={styles.proPillText}>PRO</Text>
+        </View>
+      )}
+      {!!tag && <Text style={styles.menuTag}>{tag}</Text>}
+      <Icon name="arrow-right" size={14} color={colors.textFaint} />
+    </TouchableOpacity>
+  );
+};
+
 export const ManageScreen: React.FC<{
   refreshKey: number;
   onChanged: () => void;
 }> = ({ refreshKey, onChanged }) => {
-  const { user, logout, deleteAccount, refreshUser } = useAuth();
-  const { colors, shadowCard, name: themeName, setTheme } = useTheme();
+  const { user, logout, refreshUser } = useAuth();
+  const { colors, name: themeName, setTheme } = useTheme();
   const styles = useStyles();
-  const [segment, setSegment] = useState<Segment>("accounts");
+
+  const [view, setView] = useState<ManageView>("menu");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -153,69 +205,19 @@ export const ManageScreen: React.FC<{
   const [budgetCatId, setBudgetCatId] = useState<number | null>(null);
   const [budgetAmount, setBudgetAmount] = useState("");
   const [saving, setSaving] = useState(false);
-  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [managingSub, setManagingSub] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
-  const [oldPassword, setOldPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [managingSub, setManagingSub] = useState(false);
-
-  async function handleSwitchPlan(targetCycle: "monthly" | "yearly") {
-    try {
-      setManagingSub(true);
-      await api.post("/accounts/api/v1/auth/subscription/change-plan/", {
-        period: targetCycle,
-      });
-      await refreshUser();
-      notify(
-        "Plano atualizado",
-        targetCycle === "yearly"
-          ? "Seu ciclo foi alterado para o Plano Anual (R$ 119,00/ano)."
-          : "Seu ciclo foi alterado para o Plano Mensal (R$ 14,90/mês).",
-      );
-    } catch (err) {
-      notify("Erro ao trocar plano", extractErrorMessage(err));
-    } finally {
-      setManagingSub(false);
-    }
-  }
-
-  async function handleCancelSubscription(immediate: boolean) {
-    const ok = await confirmAction(
-      immediate ? "Encerrar PRO imediatamente?" : "Cancelar renovação automática?",
-      immediate
-        ? "Sua conta voltará imediatamente para o plano Gratuito (limite de 2 contas e sem metas/parcelamentos)."
-        : "Você continuará com todos os benefícios PRO até o fim do período vigente e não será cobrado novamente.",
-    );
-    if (!ok) return;
-    try {
-      setManagingSub(true);
-      await api.post("/accounts/api/v1/auth/subscription/cancel/", {
-        immediate,
-      });
-      await refreshUser();
-      notify(
-        immediate ? "Plano PRO encerrado" : "Cancelamento agendado",
-        immediate
-          ? "Sua conta retornou ao plano Gratuito."
-          : "A renovação automática foi desativada. Seu acesso PRO segue ativo até o fim do período atual.",
-      );
-    } catch (err) {
-      notify("Erro ao cancelar assinatura", extractErrorMessage(err));
-    } finally {
-      setManagingSub(false);
-    }
-  }
+  const isPro = !!user?.is_pro;
 
   const load = useCallback(async () => {
     try {
+      // Só consulta /api/v1/budgets/ quando o usuário é PRO, evitando erro 403 para contas gratuitas
       const [accs, cats, bgs] = await Promise.all([
         fetchAll<Account>("/api/v1/accounts/"),
         fetchAll<Category>("/api/v1/categories/"),
-        fetchAll<Budget>("/api/v1/budgets/"),
+        isPro ? fetchAll<Budget>("/api/v1/budgets/") : Promise.resolve<Budget[]>([]),
       ]);
       setAccounts(accs);
       setCategories(cats);
@@ -224,14 +226,15 @@ export const ManageScreen: React.FC<{
       setBudgetCatId((cur) => cur ?? expCats[0]?.id ?? null);
     } catch (err) {
       notify(
-        "Erro",
-        extractErrorMessage(err, "Não foi possível carregar os cadastros."),
+        "Falha ao carregar",
+        extractErrorMessage(err, "Não foi possível carregar seus cadastros."),
+        "error",
       );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isPro]);
 
   useEffect(() => {
     load();
@@ -249,20 +252,24 @@ export const ManageScreen: React.FC<{
       setEditingKey(null);
       await load();
       onChanged();
+      notify("Atualizado", "Alteração salva com sucesso.", "success");
     } catch (err) {
-      notify("Erro ao salvar", extractErrorMessage(err));
+      notify("Não foi possível salvar", extractErrorMessage(err), "error");
     }
   }
 
   async function addAccount() {
-    if (!newAccName.trim()) return;
-    if (!user?.is_pro && accounts.length >= 2) {
+    if (!newAccName.trim()) {
+      notify("Nome obrigatório", "Informe o nome da conta.", "warning");
+      return;
+    }
+    if (!isPro && accounts.length >= 2) {
       setShowUpgradeModal(true);
       return;
     }
     const initial = newAccBalance.trim() ? parseAmount(newAccBalance) : 0;
     if (initial === null || initial < 0) {
-      notify("Saldo inválido", "Informe um saldo inicial válido (ex: 150,00).");
+      notify("Saldo inválido", "Informe um saldo inicial válido (ex: 150,00).", "warning");
       return;
     }
     try {
@@ -275,15 +282,19 @@ export const ManageScreen: React.FC<{
       setNewAccBalance("");
       await load();
       onChanged();
+      notify("Conta criada", "Nova conta adicionada com sucesso.", "success");
     } catch (err) {
-      notify("Erro ao criar conta", extractErrorMessage(err));
+      notify("Não foi possível criar", extractErrorMessage(err), "error");
     } finally {
       setSaving(false);
     }
   }
 
   async function addCategory() {
-    if (!newCatName.trim()) return;
+    if (!newCatName.trim()) {
+      notify("Nome obrigatório", "Informe o nome da categoria.", "warning");
+      return;
+    }
     try {
       setSaving(true);
       await api.post("/api/v1/categories/", {
@@ -293,25 +304,26 @@ export const ManageScreen: React.FC<{
       setNewCatName("");
       await load();
       onChanged();
+      notify("Categoria criada", "Nova categoria adicionada.", "success");
     } catch (err) {
-      notify("Erro ao criar categoria", extractErrorMessage(err));
+      notify("Não foi possível criar", extractErrorMessage(err), "error");
     } finally {
       setSaving(false);
     }
   }
 
   async function saveBudget() {
-    if (!user?.is_pro) {
+    if (!isPro) {
       setShowUpgradeModal(true);
       return;
     }
     if (!budgetCatId) {
-      notify("Atenção", "Selecione uma categoria de despesa.");
+      notify("Atenção", "Selecione uma categoria de despesa.", "warning");
       return;
     }
     const val = parseAmount(budgetAmount);
     if (val === null || val <= 0) {
-      notify("Valor inválido", "Informe um limite mensal maior que zero.");
+      notify("Valor inválido", "Informe um limite mensal maior que zero.", "warning");
       return;
     }
     try {
@@ -323,8 +335,9 @@ export const ManageScreen: React.FC<{
       setBudgetAmount("");
       await load();
       onChanged();
+      notify("Meta salva", "Limite mensal atualizado com sucesso.", "success");
     } catch (err) {
-      notify("Erro ao salvar meta", extractErrorMessage(err));
+      notify("Não foi possível salvar", extractErrorMessage(err), "error");
     } finally {
       setSaving(false);
     }
@@ -340,140 +353,115 @@ export const ManageScreen: React.FC<{
       await api.delete(`/api/v1/budgets/${bg.id}/`);
       await load();
       onChanged();
+      notify("Meta removida", "O limite mensal foi removido.", "info");
     } catch (err) {
-      notify("Erro ao excluir meta", extractErrorMessage(err));
+      notify("Não foi possível remover", extractErrorMessage(err), "error");
     }
   }
 
   async function removeAccount(acc: Account) {
     const ok = await confirmAction(
       `Excluir conta "${acc.name}"?`,
-      "Atenção: todas as transações desta conta também serão excluídas do sistema. Essa ação não pode ser desfeita.",
+      "Todas as transações desta conta também serão removidas. Essa ação não pode ser desfeita.",
     );
     if (!ok) return;
     try {
       await api.delete(`/api/v1/accounts/${acc.id}/`);
       await load();
       onChanged();
+      notify("Conta excluída", `Conta "${acc.name}" removida.`, "info");
     } catch (err) {
-      notify("Erro ao excluir", extractErrorMessage(err));
+      notify("Não foi possível excluir", extractErrorMessage(err), "error");
     }
   }
 
   async function removeCategory(cat: Category) {
     const ok = await confirmAction(
       `Excluir categoria "${cat.name}"?`,
-      "Essa ação não poderá ser desfeita se não houver transações vinculadas.",
+      "Só é possível excluir categorias sem transações vinculadas.",
     );
     if (!ok) return;
     try {
       await api.delete(`/api/v1/categories/${cat.id}/`);
       await load();
       onChanged();
+      notify("Categoria excluída", `Categoria "${cat.name}" removida.`, "info");
     } catch (err) {
-      notify("Não foi possível excluir", extractErrorMessage(err));
+      notify("Não foi possível excluir", extractErrorMessage(err), "error");
     }
   }
 
-  async function handleChangePassword() {
-    if (!oldPassword || !newPassword) {
-      notify("Atenção", "Preencha a senha atual e a nova senha.");
-      return;
-    }
-    if (newPassword.length < 8) {
-      notify("Senha curta", "A nova senha deve conter no mínimo 8 caracteres.");
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      notify("Atenção", "A confirmação da nova senha não coincide.");
-      return;
-    }
-
+  async function handleSwitchPlan(targetCycle: "monthly" | "yearly") {
     try {
-      setChangingPassword(true);
-      await api.post("/accounts/api/v1/auth/password-change/", {
-        old_password: oldPassword,
-        new_password: newPassword,
+      setManagingSub(true);
+      await api.post("/accounts/api/v1/auth/subscription/change-plan/", {
+        period: targetCycle,
       });
-      setOldPassword("");
-      setNewPassword("");
-      setConfirmNewPassword("");
-      notify("Senha atualizada", "Sua senha foi alterada com sucesso.");
-    } catch (err) {
-      notify("Erro ao alterar senha", extractErrorMessage(err));
-    } finally {
-      setChangingPassword(false);
-    }
-  }
-
-  async function executeAccountDeletion() {
-    try {
-      setDeletingAccount(true);
-      await deleteAccount();
-    } catch (err) {
-      setDeletingAccount(false);
+      await refreshUser();
       notify(
-        "Erro ao excluir conta",
-        extractErrorMessage(
-          err,
-          "Não foi possível concluir a exclusão da conta.",
-        ),
+        "Plano atualizado",
+        targetCycle === "yearly"
+          ? "Ciclo alterado para Anual (R$ 119,00/ano)."
+          : "Ciclo alterado para Mensal (R$ 14,90/mês).",
+        "success",
       );
+    } catch (err) {
+      notify("Falha ao trocar plano", extractErrorMessage(err), "error");
+    } finally {
+      setManagingSub(false);
     }
   }
 
-  function handleDeleteAccount() {
-    const firstTitle = "Excluir Minha Conta?";
-    const firstMsg =
-      "Você está prestes a iniciar a exclusão da sua conta no InWallet. Todos os seus dados pessoais, contas bancárias, categorias, metas e transações serão apagados permanentemente (Art. 18 da LGPD). Deseja continuar?";
-    const secondTitle = "Confirmação Definitiva";
-    const secondMsg =
-      "Esta ação é irreversível e não poderá ser desfeita. Tem certeza absoluta de que deseja excluir permanentemente sua conta e todos os seus registros financeiros?";
-
-    if (Platform.OS === "web") {
-      if (window.confirm(`${firstTitle}\n\n${firstMsg}`)) {
-        if (window.confirm(`${secondTitle}\n\n${secondMsg}`)) {
-          executeAccountDeletion();
-        }
-      }
-      return;
-    }
-
-    // 1ª confirmação nativa via Alert.alert
-    Alert.alert(
-      firstTitle,
-      firstMsg,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Continuar",
-          style: "destructive",
-          onPress: () => {
-            // 2ª confirmação nativa via Alert.alert (confirmação dupla obrigatória)
-            Alert.alert(
-              secondTitle,
-              secondMsg,
-              [
-                { text: "Cancelar", style: "cancel" },
-                {
-                  text: "Sim, Excluir Permanentemente",
-                  style: "destructive",
-                  onPress: () => {
-                    executeAccountDeletion();
-                  },
-                },
-              ],
-              { cancelable: true },
-            );
-          },
-        },
-      ],
-      { cancelable: true },
+  async function handleCancelSubscription(immediate: boolean) {
+    const ok = await confirmAction(
+      immediate ? "Encerrar PRO imediatamente?" : "Cancelar renovação automática?",
+      immediate
+        ? "Sua conta voltará imediatamente para o plano Gratuito."
+        : "Você continuará com os benefícios PRO até o fim do período vigente.",
+      immediate ? "Encerrar agora" : "Agendar cancelamento",
     );
+    if (!ok) return;
+    try {
+      setManagingSub(true);
+      await api.post("/accounts/api/v1/auth/subscription/cancel/", {
+        immediate,
+      });
+      await refreshUser();
+      notify(
+        immediate ? "Plano encerrado" : "Cancelamento agendado",
+        immediate
+          ? "Sua conta retornou ao plano Gratuito."
+          : "Acesso PRO mantido até o fim do período atual.",
+        "info",
+      );
+    } catch (err) {
+      notify("Falha ao cancelar", extractErrorMessage(err), "error");
+    } finally {
+      setManagingSub(false);
+    }
+  }
+
+  if (view === "security") {
+    return <AccountSecurityScreen onGoBack={() => setView("menu")} />;
   }
 
   const expenseCats = categories.filter((c) => c.type === "expense");
   const incomeCats = categories.filter((c) => c.type === "income");
+
+  const renderBackButton = () => (
+    <TouchableOpacity
+      onPress={() => {
+        setView("menu");
+        setEditingKey(null);
+      }}
+      style={styles.backBtn}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Voltar para Ajustes"
+    >
+      <Icon name="arrow-left" size={16} color={colors.text} />
+    </TouchableOpacity>
+  );
 
   const renderCategory = (cat: Category) => (
     <ItemRow
@@ -491,13 +479,41 @@ export const ManageScreen: React.FC<{
     />
   );
 
+  const userInitials =
+    user?.first_name && user?.last_name
+      ? `${user.first_name[0]}${user.last_name[0]}`.toUpperCase()
+      : (user?.username || "IW").slice(0, 2).toUpperCase();
+
+  const headerTitle =
+    view === "accounts"
+      ? "Contas Bancárias"
+      : view === "categories"
+      ? "Categorias"
+      : view === "budgets"
+      ? "Metas de Gastos"
+      : view === "subscription"
+      ? "Assinatura"
+      : "Ajustes";
+
+  const headerSubtitle =
+    view === "accounts"
+      ? isPro
+        ? "Carteiras e contas ilimitadas"
+        : `Plano Gratuito • ${accounts.length}/2 contas`
+      : view === "categories"
+      ? `${categories.length} categorias cadastradas`
+      : view === "budgets"
+      ? "Limites mensais por categoria de despesa"
+      : view === "subscription"
+      ? "Gerencie seu plano InWallet"
+      : "Conta, cadastros e preferências";
+
   return (
     <Screen fluid>
       <Header
-        title="Gestão de Cadastros"
-        subtitle={
-          user ? `Usuário: ${user.username} (${user.email})` : undefined
-        }
+        title={headerTitle}
+        subtitle={headerSubtitle}
+        left={view !== "menu" ? renderBackButton() : undefined}
       />
 
       <ScrollView
@@ -515,601 +531,656 @@ export const ManageScreen: React.FC<{
           />
         }
       >
-        <View style={styles.segments}>
-          <Chip
-            label="Contas"
-            active={segment === "accounts"}
-            count={accounts.length}
-            onPress={() => {
-              setSegment("accounts");
-              setEditingKey(null);
-            }}
-          />
-          <Chip
-            label="Categorias"
-            active={segment === "categories"}
-            count={categories.length}
-            onPress={() => {
-              setSegment("categories");
-              setEditingKey(null);
-            }}
-          />
-          <Chip
-            label={user?.is_pro ? "Metas" : "Metas (PRO)"}
-            active={segment === "budgets"}
-            count={budgets.length}
-            onPress={() => {
-              setSegment("budgets");
-              setEditingKey(null);
-            }}
-          />
-        </View>
-
-        {loading ? (
-          <ActivityIndicator
-            size="large"
-            color={colors.primary}
-            style={{ marginTop: spacing.xxl }}
-          />
-        ) : segment === "accounts" ? (
+        {view === "menu" && (
           <>
-            <SectionTitle
-              title="Suas Contas"
-              subtitle={
-                user?.is_pro
-                  ? "Gerencie suas carteiras e contas bancárias (Ilimitadas no PRO)"
-                  : `Plano Free: ${accounts.length}/2 contas cadastradas`
-              }
-            />
-            {accounts.length === 0 ? (
-              <Card>
-                <EmptyState
-                  icon="wallet"
-                  title="Nenhuma conta cadastrada"
-                  subtitle="Cadastre sua primeira conta ou carteira abaixo."
-                />
-              </Card>
-            ) : (
-              accounts.map((acc) => (
-                <ItemRow
-                  key={acc.id}
-                  title={acc.name}
-                  subtitle={`Saldo atual: ${formatCurrency(acc.balance)}`}
-                  editing={editingKey === `acc-${acc.id}`}
-                  editValue={editValue}
-                  onEditChange={setEditValue}
-                  onStartEdit={() => startEdit(`acc-${acc.id}`, acc.name)}
-                  onCancelEdit={() => setEditingKey(null)}
-                  onSaveEdit={() => saveEdit("accounts", acc.id)}
-                  onDelete={() => removeAccount(acc)}
-                />
-              ))
-            )}
-
-            <SectionTitle
-              title="Cadastrar Nova Conta"
-              subtitle="Adicione uma nova instituição financeira ou carteira"
-            />
-            <Card>
-              <Field
-                label="Nome da Conta"
-                value={newAccName}
-                onChangeText={setNewAccName}
-                placeholder="Ex: Nubank, Inter, Itaú, Carteira"
-              />
-              <Field
-                label="Saldo Inicial (opcional)"
-                value={newAccBalance}
-                onChangeText={(val) =>
-                  setNewAccBalance(formatCurrencyInput(val))
-                }
-                placeholder="0,00"
-                keyboardType="number-pad"
-                hint="O saldo inicial é definido apenas na criação da conta."
-              />
-              <Button
-                title="Cadastrar Conta"
-                onPress={addAccount}
-                loading={saving}
-                style={{ marginTop: spacing.lg }}
-              />
-            </Card>
-          </>
-        ) : segment === "categories" ? (
-          <>
-            <SectionTitle
-              title="Categorias de Despesa"
-              subtitle={`${expenseCats.length} categorias cadastradas`}
-            />
-            {expenseCats.length === 0 ? (
-              <Card>
-                <Text style={styles.muted}>
-                  Nenhuma categoria de despesa criada.
-                </Text>
-              </Card>
-            ) : (
-              expenseCats.map(renderCategory)
-            )}
-
-            <SectionTitle
-              title="Categorias de Receita"
-              subtitle={`${incomeCats.length} categorias cadastradas`}
-            />
-            {incomeCats.length === 0 ? (
-              <Card>
-                <Text style={styles.muted}>
-                  Nenhuma categoria de receita criada.
-                </Text>
-              </Card>
-            ) : (
-              incomeCats.map(renderCategory)
-            )}
-
-            <SectionTitle
-              title="Cadastrar Nova Categoria"
-              subtitle="Crie categorias personalizadas para organizar suas finanças"
-            />
-            <Card>
-              <Field
-                label="Nome da Categoria"
-                value={newCatName}
-                onChangeText={setNewCatName}
-                placeholder="Ex: Supermercado, Aluguel, Investimentos"
-              />
-              <View style={styles.catTypeChips}>
-                <Chip
-                  label="Despesa"
-                  active={newCatType === "expense"}
-                  onPress={() => setNewCatType("expense")}
-                />
-                <Chip
-                  label="Receita"
-                  active={newCatType === "income"}
-                  onPress={() => setNewCatType("income")}
-                />
-              </View>
-              <Button
-                title="Cadastrar Categoria"
-                onPress={addCategory}
-                loading={saving}
-                style={{ marginTop: spacing.lg }}
-              />
-            </Card>
-          </>
-        ) : (
-          <>
-            <SectionTitle
-              title="Metas de Gastos Mensais"
-              subtitle="Defina tetos de gastos por categoria e acompanhe no Dashboard"
-            />
-            {!user?.is_pro && (
-              <TouchableOpacity
-                style={styles.proUpgradeBanner}
-                onPress={() => setShowUpgradeModal(true)}
-                activeOpacity={0.88}
-              >
-                <View style={styles.proBannerIconWrap}>
-                  <Icon name="spark" size={16} color={colors.primaryLight} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.proBannerTitle}>
-                    Recurso Exclusivo do InWallet PRO
-                  </Text>
-                  <Text style={styles.proBannerDesc}>
-                    Defina limites para cada categoria e receba alertas inteligentes no Dashboard. Toque para desbloquear.
-                  </Text>
-                </View>
-                <Icon name="arrow-right" size={14} color={colors.primaryLight} />
-              </TouchableOpacity>
-            )}
-            {budgets.length === 0 ? (
-              <Card>
-                <EmptyState
-                  icon="target"
-                  title="Nenhuma meta definida"
-                  subtitle="Defina um limite mensal para suas categorias de despesa abaixo."
-                />
-              </Card>
-            ) : (
-              budgets.map((bg) => (
-                <View key={bg.id} style={[styles.row, shadowCard]}>
+            {/* Resumo compacto do perfil */}
+            {user && (
+              <Card style={styles.profileCard}>
+                <View style={styles.profileRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{userInitials}</Text>
+                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{bg.category_name}</Text>
-                    <Text style={styles.rowSub}>
-                      Teto mensal: {formatCurrency(bg.amount)}
+                    <View style={styles.profileNameRow}>
+                      <Text style={styles.profileName} numberOfLines={1}>
+                        {user.first_name
+                          ? `${user.first_name} ${user.last_name || ""}`.trim()
+                          : user.username}
+                      </Text>
+                      <View
+                        style={[
+                          styles.planBadge,
+                          isPro && styles.planBadgePro,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.planBadgeText,
+                            isPro && styles.planBadgeTextPro,
+                          ]}
+                        >
+                          {isPro ? "PRO" : "Gratuito"}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.profileEmail} numberOfLines={1}>
+                      {user.email || `@${user.username}`}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setBudgetCatId(bg.category);
-                      setBudgetAmount(
-                        formatCurrencyInput(
-                          String(Math.round(Number(bg.amount) * 100)),
-                        ),
-                      );
-                    }}
-                    style={styles.iconBtn}
-                    hitSlop={8}
-                    accessibilityLabel="Editar lançamento"
-                    accessibilityRole="button"
-                  >
-                    <Icon name="edit" size={14} color={colors.textMuted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => removeBudget(bg)}
-                    style={styles.iconBtn}
-                    hitSlop={8}
-                    accessibilityLabel="Excluir lançamento"
-                    accessibilityRole="button"
-                  >
-                    <Icon name="trash" size={14} color={colors.expense} />
-                  </TouchableOpacity>
                 </View>
-              ))
+              </Card>
             )}
 
-            <SectionTitle
-              title="Definir ou Atualizar Meta"
-              subtitle="Escolha uma categoria de despesa e o valor máximo mensal"
-            />
-            <Card>
-              <Text style={styles.rowSub}>Categoria de Despesa</Text>
-              <View style={[styles.catTypeChips, { flexWrap: "wrap" }]}>
-                {expenseCats.map((cat) => (
-                  <Chip
-                    key={cat.id}
-                    label={cat.name}
-                    active={budgetCatId === cat.id}
-                    onPress={() => setBudgetCatId(cat.id)}
-                  />
-                ))}
-              </View>
-              <Field
-                label="Limite Mensal (R$)"
-                value={budgetAmount}
-                onChangeText={(val) =>
-                  setBudgetAmount(formatCurrencyInput(val))
-                }
-                placeholder="0,00"
-                keyboardType="number-pad"
-                hint="Você verá uma barra de progresso no Dashboard conforme gastar."
+            {/* Grupo 1: Organização Financeira */}
+            <Text style={styles.groupLabel}>Organização financeira</Text>
+            <Card style={styles.menuCard}>
+              <MenuRow
+                icon="wallet"
+                title="Contas bancárias"
+                subtitle="Carteiras, bancos e saldos iniciais"
+                tag={isPro ? `${accounts.length}` : `${accounts.length}/2`}
+                onPress={() => setView("accounts")}
               />
-              <Button
-                title="Salvar Meta Mensal"
-                onPress={saveBudget}
-                loading={saving}
-                style={{ marginTop: spacing.lg }}
+              <MenuRow
+                icon="transactions"
+                title="Categorias"
+                subtitle="Receitas e despesas personalizadas"
+                tag={`${categories.length}`}
+                onPress={() => setView("categories")}
+              />
+              <MenuRow
+                icon="target"
+                title="Metas de gastos"
+                subtitle="Tetos mensais por categoria"
+                proTag={!isPro}
+                tag={isPro ? `${budgets.length}` : undefined}
+                onPress={() => setView("budgets")}
+                last
               />
             </Card>
+
+            {/* Grupo 2: Conta & Preferências */}
+            <Text style={styles.groupLabel}>Conta e preferências</Text>
+            <Card style={styles.menuCard}>
+              <View style={[styles.menuRow, styles.menuRowBorder]}>
+                <View style={styles.menuIconWrap}>
+                  <Icon
+                    name={themeName === "dark" ? "moon" : "sun"}
+                    size={16}
+                    color={colors.textMuted}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.menuTitle}>Aparência</Text>
+                  <Text style={styles.menuSubtitle}>
+                    {themeName === "dark" ? "Tema Escuro" : "Tema Claro"}
+                  </Text>
+                </View>
+                <View style={styles.themePills}>
+                  <TouchableOpacity
+                    style={[
+                      styles.themePill,
+                      themeName === "dark" && styles.themePillActive,
+                    ]}
+                    onPress={() => setTheme("dark")}
+                  >
+                    <Text
+                      style={[
+                        styles.themePillText,
+                        themeName === "dark" && styles.themePillTextActive,
+                      ]}
+                    >
+                      Escuro
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.themePill,
+                      themeName === "light" && styles.themePillActive,
+                    ]}
+                    onPress={() => setTheme("light")}
+                  >
+                    <Text
+                      style={[
+                        styles.themePillText,
+                        themeName === "light" && styles.themePillTextActive,
+                      ]}
+                    >
+                      Claro
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <MenuRow
+                icon="spark"
+                title="Assinatura"
+                subtitle={
+                  isPro
+                    ? `InWallet PRO (${user?.billing_cycle === "monthly" ? "Mensal" : "Anual"})`
+                    : "Plano Gratuito • Ver benefícios PRO"
+                }
+                onPress={() =>
+                  isPro ? setView("subscription") : setShowUpgradeModal(true)
+                }
+              />
+
+              <MenuRow
+                icon="lock"
+                title="Segurança da conta"
+                subtitle="Alterar e-mail, senha e privacidade"
+                onPress={() => setView("security")}
+                last
+              />
+            </Card>
+
+            {/* Grupo 3: Sobre & Legal */}
+            <Text style={styles.groupLabel}>Informações legais</Text>
+            <Card style={styles.menuCard}>
+              <MenuRow
+                icon="file"
+                title="Política de Privacidade"
+                subtitle="LGPD e uso de dados"
+                onPress={() => setLegalDoc("privacy")}
+              />
+              <MenuRow
+                icon="file"
+                title="Termos de Uso"
+                subtitle="Condições da plataforma"
+                onPress={() => setLegalDoc("terms")}
+                last
+              />
+            </Card>
+
+            <Button
+              title="Sair da conta"
+              variant="outline"
+              onPress={logout}
+              style={{ marginTop: spacing.xl }}
+            />
           </>
         )}
 
-        {/* Aparência do Aplicativo — Tema Escuro vs Claro */}
-        <SectionTitle
-          title="Aparência do Aplicativo"
-          subtitle="Escolha entre o tema Midnight Navy (Escuro) ou Daylight Slate (Claro)"
-        />
-        <Card>
-          <View style={styles.themeRow}>
-            <TouchableOpacity
-              style={[
-                styles.themeOption,
-                themeName === "dark" && styles.themeOptionActive,
-              ]}
-              onPress={() => setTheme("dark")}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Ativar tema escuro"
-              accessibilityState={{ selected: themeName === "dark" }}
-            >
-              <Icon
-                name="moon"
-                size={16}
-                color={themeName === "dark" ? colors.primary : colors.textMuted}
+        {view === "accounts" && (
+          <>
+            {loading ? (
+              <ActivityIndicator
+                size="large"
+                color={colors.primary}
+                style={{ marginTop: spacing.xxl }}
               />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.themeOptionTitle,
-                    themeName === "dark" && styles.themeOptionTitleActive,
-                  ]}
-                >
-                  Modo Escuro
-                </Text>
-                <Text style={styles.themeOptionDesc}>Midnight Navy</Text>
-              </View>
-            </TouchableOpacity>
+            ) : (
+              <>
+                <SectionTitle
+                  title="Suas contas"
+                  subtitle={
+                    isPro
+                      ? "Contas ilimitadas no InWallet PRO"
+                      : `Plano Gratuito: ${accounts.length}/2 contas`
+                  }
+                />
+                {accounts.length === 0 ? (
+                  <Card>
+                    <EmptyState
+                      icon="wallet"
+                      title="Nenhuma conta cadastrada"
+                      subtitle="Cadastre sua primeira conta ou carteira abaixo."
+                    />
+                  </Card>
+                ) : (
+                  accounts.map((acc) => (
+                    <ItemRow
+                      key={acc.id}
+                      title={acc.name}
+                      subtitle={`Saldo atual: ${formatCurrency(acc.balance)}`}
+                      editing={editingKey === `acc-${acc.id}`}
+                      editValue={editValue}
+                      onEditChange={setEditValue}
+                      onStartEdit={() => startEdit(`acc-${acc.id}`, acc.name)}
+                      onCancelEdit={() => setEditingKey(null)}
+                      onSaveEdit={() => saveEdit("accounts", acc.id)}
+                      onDelete={() => removeAccount(acc)}
+                    />
+                  ))
+                )}
 
-            <TouchableOpacity
-              style={[
-                styles.themeOption,
-                themeName === "light" && styles.themeOptionActive,
-              ]}
-              onPress={() => setTheme("light")}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Ativar tema claro"
-              accessibilityState={{ selected: themeName === "light" }}
-            >
-              <Icon
-                name="sun"
-                size={16}
-                color={
-                  themeName === "light" ? colors.primary : colors.textMuted
-                }
-              />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.themeOptionTitle,
-                    themeName === "light" && styles.themeOptionTitleActive,
-                  ]}
-                >
-                  Modo Claro
-                </Text>
-                <Text style={styles.themeOptionDesc}>Daylight Slate</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </Card>
-
-        {/* Gestão de Assinatura — Troca de Plano e Cancelamento */}
-        <SectionTitle
-          title="Assinatura e Plano"
-          subtitle="Gerencie seu ciclo de cobrança, troque de plano ou cancele quando quiser"
-        />
-        <Card>
-          <View style={styles.subHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>
-                {user?.is_pro
-                  ? user.billing_cycle === "monthly"
-                    ? "InWallet PRO • Plano Mensal (R$ 14,90/mês)"
-                    : "InWallet PRO • Plano Anual (R$ 119,00/ano)"
-                  : "Plano Gratuito (Free)"}
-              </Text>
-              <Text style={styles.rowSub}>
-                {user?.is_pro
-                  ? user.plan_expires_at
-                    ? `${user.cancel_at_period_end ? "Acesso válido até" : "Próxima renovação em"}: ${formatDate(user.plan_expires_at.slice(0, 10))}`
-                    : "Assinatura PRO vitalícia / ativa"
-                  : "Até 2 contas bancárias • Sem metas mensais ou parcelamentos"}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.subStatusBadge,
-                {
-                  backgroundColor: user?.is_pro
-                    ? user.cancel_at_period_end
-                      ? colors.warningBg
-                      : colors.primarySoft
-                    : colors.surfaceAlt,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.subStatusText,
-                  {
-                    color: user?.is_pro
-                      ? user.cancel_at_period_end
-                        ? colors.warning
-                        : colors.primary
-                      : colors.textMuted,
-                  },
-                ]}
-              >
-                {user?.is_pro
-                  ? user.cancel_at_period_end
-                    ? "CANCELAMENTO AGENDADO"
-                    : "PRO ATIVO"
-                  : "FREE"}
-              </Text>
-            </View>
-          </View>
-
-          {user?.is_pro ? (
-            <View style={styles.subActionsCol}>
-              {/* Troca entre Mensal e Anual */}
-              <Button
-                title={
-                  user.billing_cycle === "monthly"
-                    ? "Mudar para Plano Anual (Economize 33% • R$ 119/ano)"
-                    : "Mudar para Plano Mensal (R$ 14,90/mês)"
-                }
-                variant="outline"
-                loading={managingSub}
-                onPress={() =>
-                  handleSwitchPlan(
-                    user.billing_cycle === "monthly" ? "yearly" : "monthly",
-                  )
-                }
-              />
-
-              {/* Reativar renovação se estava agendado para cancelar */}
-              {user.cancel_at_period_end ? (
-                <View style={styles.subCancelButtonsRow}>
-                  <Button
-                    title="Reativar Renovação Automática"
-                    variant="primary"
-                    small
-                    loading={managingSub}
-                    onPress={() =>
-                      handleSwitchPlan(user.billing_cycle || "yearly")
+                <SectionTitle
+                  title="Nova conta"
+                  subtitle="Adicione uma conta bancária ou carteira"
+                />
+                <Card>
+                  <Field
+                    label="Nome da conta"
+                    value={newAccName}
+                    onChangeText={setNewAccName}
+                    placeholder="Ex: Nubank, Inter, Carteira"
+                  />
+                  <Field
+                    label="Saldo inicial (opcional)"
+                    value={newAccBalance}
+                    onChangeText={(val) =>
+                      setNewAccBalance(formatCurrencyInput(val))
                     }
-                    style={{ flex: 1 }}
+                    placeholder="0,00"
+                    keyboardType="number-pad"
+                    hint="Definido apenas na criação da conta."
                   />
                   <Button
-                    title="Encerrar PRO Agora"
-                    variant="danger"
-                    small
-                    loading={managingSub}
-                    onPress={() => handleCancelSubscription(true)}
-                    style={{ flex: 1 }}
+                    title={
+                      !isPro && accounts.length >= 2
+                        ? "Limite atingido • Conhecer PRO"
+                        : "Cadastrar conta"
+                    }
+                    onPress={addAccount}
+                    loading={saving}
+                    style={{ marginTop: spacing.lg }}
                   />
+                </Card>
+              </>
+            )}
+          </>
+        )}
+
+        {view === "categories" && (
+          <>
+            {loading ? (
+              <ActivityIndicator
+                size="large"
+                color={colors.primary}
+                style={{ marginTop: spacing.xxl }}
+              />
+            ) : (
+              <>
+                <SectionTitle
+                  title="Despesas"
+                  subtitle={`${expenseCats.length} categorias`}
+                />
+                {expenseCats.length === 0 ? (
+                  <Card>
+                    <EmptyState
+                      icon="transactions"
+                      title="Sem categorias de despesa"
+                    />
+                  </Card>
+                ) : (
+                  expenseCats.map(renderCategory)
+                )}
+
+                <SectionTitle
+                  title="Receitas"
+                  subtitle={`${incomeCats.length} categorias`}
+                />
+                {incomeCats.length === 0 ? (
+                  <Card>
+                    <EmptyState
+                      icon="transactions"
+                      title="Sem categorias de receita"
+                    />
+                  </Card>
+                ) : (
+                  incomeCats.map(renderCategory)
+                )}
+
+                <SectionTitle
+                  title="Nova categoria"
+                  subtitle="Organize seus lançamentos por tipo"
+                />
+                <Card>
+                  <View style={styles.typeRow}>
+                    <Chip
+                      label="Despesa"
+                      active={newCatType === "expense"}
+                      onPress={() => setNewCatType("expense")}
+                    />
+                    <Chip
+                      label="Receita"
+                      active={newCatType === "income"}
+                      onPress={() => setNewCatType("income")}
+                    />
+                  </View>
+                  <Field
+                    label="Nome da categoria"
+                    value={newCatName}
+                    onChangeText={setNewCatName}
+                    placeholder="Ex: Alimentação, Transporte, Salário"
+                  />
+                  <Button
+                    title="Cadastrar categoria"
+                    onPress={addCategory}
+                    loading={saving}
+                    style={{ marginTop: spacing.lg }}
+                  />
+                </Card>
+              </>
+            )}
+          </>
+        )}
+
+        {view === "budgets" && (
+          <>
+            {!isPro ? (
+              <Card style={styles.proGateCard}>
+                <View style={styles.proGateIcon}>
+                  <Icon name="target" size={22} color={colors.primaryLight} />
                 </View>
-              ) : (
-                <View style={styles.subCancelButtonsRow}>
+                <Text style={styles.proGateTitle}>
+                  Metas de gastos por categoria
+                </Text>
+                <Text style={styles.proGateDesc}>
+                  Defina tetos mensais de despesa e acompanhe alertas visuais no
+                  Dashboard. Este recurso faz parte do InWallet PRO.
+                </Text>
+                <Button
+                  title="Conhecer o InWallet PRO"
+                  onPress={() => setShowUpgradeModal(true)}
+                  style={{ marginTop: spacing.lg, width: "100%" }}
+                />
+              </Card>
+            ) : (
+              <>
+                <SectionTitle
+                  title="Metas ativas"
+                  subtitle="Limites mensais configurados"
+                />
+                {budgets.length === 0 ? (
+                  <Card>
+                    <EmptyState
+                      icon="target"
+                      title="Nenhuma meta definida"
+                      subtitle="Crie um limite mensal abaixo para acompanhar seus gastos."
+                    />
+                  </Card>
+                ) : (
+                  budgets.map((bg) => (
+                    <View key={bg.id} style={styles.row}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{bg.category_name}</Text>
+                        <Text style={styles.rowSub}>
+                          Limite mensal: {formatCurrency(bg.amount)}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => removeBudget(bg)}
+                        hitSlop={8}
+                        style={styles.iconBtn}
+                        accessibilityLabel="Remover meta"
+                        accessibilityRole="button"
+                      >
+                        <Icon name="trash" size={14} color={colors.expense} />
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
+
+                <SectionTitle
+                  title="Definir nova meta"
+                  subtitle="Escolha uma categoria de despesa e o teto mensal"
+                />
+                <Card>
+                  <View style={styles.catChips}>
+                    {expenseCats.map((cat) => (
+                      <Chip
+                        key={cat.id}
+                        label={cat.name}
+                        active={budgetCatId === cat.id}
+                        onPress={() => setBudgetCatId(cat.id)}
+                      />
+                    ))}
+                  </View>
+                  <Field
+                    label="Limite mensal (R$)"
+                    value={budgetAmount}
+                    onChangeText={(val) =>
+                      setBudgetAmount(formatCurrencyInput(val))
+                    }
+                    placeholder="500,00"
+                    keyboardType="number-pad"
+                  />
                   <Button
-                    title="Cancelar Renovação"
+                    title="Salvar meta"
+                    onPress={saveBudget}
+                    loading={saving}
+                    style={{ marginTop: spacing.lg }}
+                  />
+                </Card>
+              </>
+            )}
+          </>
+        )}
+
+        {view === "subscription" && user && (
+          <>
+            <SectionTitle
+              title="Plano atual"
+              subtitle="Detalhes da sua assinatura InWallet PRO"
+            />
+            <Card>
+              <Text style={styles.subTitle}>
+                InWallet PRO •{" "}
+                {user.billing_cycle === "monthly" ? "Mensal" : "Anual"}
+              </Text>
+              {user.plan_expires_at && (
+                <Text style={styles.subDesc}>
+                  {user.cancel_at_period_end
+                    ? `Cancelamento agendado. Acesso ativo até ${formatDate(
+                        user.plan_expires_at.slice(0, 10),
+                      )}.`
+                    : `Próxima renovação em ${formatDate(
+                        user.plan_expires_at.slice(0, 10),
+                      )}.`}
+                </Text>
+              )}
+
+              <View style={styles.subActions}>
+                <Button
+                  title={
+                    user.billing_cycle === "yearly"
+                      ? "Mudar para Mensal (R$ 14,90)"
+                      : "Mudar para Anual (R$ 119,00)"
+                  }
+                  variant="outline"
+                  loading={managingSub}
+                  onPress={() =>
+                    handleSwitchPlan(
+                      user.billing_cycle === "yearly" ? "monthly" : "yearly",
+                    )
+                  }
+                />
+                {!user.cancel_at_period_end && (
+                  <Button
+                    title="Cancelar renovação automática"
                     variant="ghost"
-                    small
                     loading={managingSub}
                     onPress={() => handleCancelSubscription(false)}
-                    style={{ flex: 1 }}
                   />
-                  <Button
-                    title="Encerrar PRO Imediatamente"
-                    variant="danger"
-                    small
-                    loading={managingSub}
-                    onPress={() => handleCancelSubscription(true)}
-                    style={{ flex: 1 }}
-                  />
-                </View>
-              )}
-            </View>
-          ) : (
-            <Button
-              title="Fazer Upgrade para o InWallet PRO"
-              onPress={() => setShowUpgradeModal(true)}
-              style={{ marginTop: spacing.md }}
-            />
-          )}
-        </Card>
-
-        {/* Segurança da Conta — Alteração de Senha */}
-        <SectionTitle
-          title="Segurança da Conta"
-          subtitle="Altere sua senha de acesso quando desejar"
-        />
-        <Card>
-          <Field
-            label="Senha atual"
-            placeholder="Sua senha em uso"
-            value={oldPassword}
-            onChangeText={setOldPassword}
-            secure
-          />
-          <Field
-            label="Nova senha"
-            placeholder="Mínimo de 8 caracteres"
-            value={newPassword}
-            onChangeText={setNewPassword}
-            secure
-          />
-          <Field
-            label="Confirmar nova senha"
-            placeholder="Repita a nova senha"
-            value={confirmNewPassword}
-            onChangeText={setConfirmNewPassword}
-            secure
-          />
-          <Button
-            title="Atualizar Senha"
-            onPress={handleChangePassword}
-            loading={changingPassword}
-            style={{ marginTop: spacing.lg }}
-          />
-        </Card>
-
-        {/* Documentos Legais e Privacidade (LGPD) */}
-        <SectionTitle
-          title="Privacidade e Termos Legais"
-          subtitle="Transparência sobre seus dados e direitos (LGPD)"
-        />
-        <Card>
-          <View style={styles.legalLinksRow}>
-            <TouchableOpacity
-              style={styles.legalLinkBtn}
-              onPress={() => setLegalDoc("terms")}
-              accessibilityRole="link"
-              accessibilityLabel="Abrir Termos de Uso"
-            >
-              <Icon name="file" size={14} color={colors.primaryLight} />
-              <Text style={styles.legalLinkText}>Termos de Uso</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.legalLinkBtn}
-              onPress={() => setLegalDoc("privacy")}
-              accessibilityRole="link"
-              accessibilityLabel="Abrir Política de Privacidade (LGPD)"
-            >
-              <Icon name="lock" size={14} color={colors.primaryLight} />
-              <Text style={styles.legalLinkText}>
-                Política de Privacidade (LGPD)
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </Card>
-
-        <View style={styles.logoutWrap}>
-          <Button
-            title="Sair da Conta (Logout)"
-            variant="outline"
-            onPress={logout}
-            style={styles.logoutBtn}
-          />
-        </View>
-
-        {/* Zona de Exclusão Definitiva de Conta (Art. 18 LGPD & Lojas) */}
-        <View style={styles.dangerCard}>
-          <Text style={styles.dangerTitle}>
-            Zona de Exclusão de Dados (LGPD)
-          </Text>
-          <Text style={styles.dangerDesc}>
-            Ao excluir sua conta, seu usuário e todas as contas bancárias,
-            categorias, metas e transações serão removidos permanentemente dos
-            nossos servidores em cascata.
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.deleteAccountBtn,
-              deletingAccount && { opacity: 0.6 },
-            ]}
-            onPress={handleDeleteAccount}
-            disabled={deletingAccount}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Excluir Minha Conta"
-          >
-            {deletingAccount ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.deleteAccountBtnText}>
-                Excluir Minha Conta
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+                )}
+                <Button
+                  title="Encerrar PRO imediatamente"
+                  variant="danger"
+                  loading={managingSub}
+                  onPress={() => handleCancelSubscription(true)}
+                />
+              </View>
+            </Card>
+          </>
+        )}
       </ScrollView>
 
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
       <UpgradeModal
         visible={showUpgradeModal}
         onClose={() => setShowUpgradeModal(false)}
-        onSuccess={() => load()}
+        onSuccess={() => {
+          load();
+          onChanged();
+        }}
       />
     </Screen>
   );
 };
 
 const useStyles = createThemedStyles(({ colors }) => ({
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   content: {
     paddingHorizontal: spacing.lg,
     paddingBottom: 120,
   },
-  segments: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+  profileCard: {
+    padding: spacing.lg,
     marginBottom: spacing.sm,
   },
-  catTypeChips: {
+  profileRow: {
     flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    color: colors.primaryLight,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  profileNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm,
-    marginTop: spacing.md,
+  },
+  profileName: {
+    color: colors.text,
+    fontSize: 15.5,
+    fontWeight: "700",
+  },
+  profileEmail: {
+    color: colors.textMuted,
+    fontSize: 12.5,
+    marginTop: 2,
+  },
+  planBadge: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  planBadgePro: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primaryBorder,
+  },
+  planBadgeText: {
+    color: colors.textMuted,
+    fontSize: 10.5,
+    fontWeight: "600",
+  },
+  planBadgeTextPro: {
+    color: colors.primaryLight,
+  },
+  groupLabel: {
+    color: colors.textFaint,
+    fontSize: 11.5,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+    marginLeft: spacing.xs,
+  },
+  menuCard: {
+    padding: 0,
+    overflow: "hidden",
+  },
+  menuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.md,
+  },
+  menuRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  menuIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuTitle: {
+    color: colors.text,
+    fontSize: 14.5,
+    fontWeight: "600",
+  },
+  menuSubtitle: {
+    color: colors.textMuted,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  menuTag: {
+    color: colors.textFaint,
+    fontSize: 12.5,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  proPill: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  proPillText: {
+    color: colors.primaryLight,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  themePills: {
+    flexDirection: "row",
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 2,
+    gap: 2,
+  },
+  themePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  themePillActive: {
+    backgroundColor: colors.primary,
+  },
+  themePillText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  themePillTextActive: {
+    color: colors.onPrimary,
   },
   row: {
     flexDirection: "row",
@@ -1120,196 +1191,95 @@ const useStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border,
     padding: spacing.md,
     marginBottom: spacing.sm,
+    gap: spacing.sm,
   },
   rowTitle: {
     color: colors.text,
     fontSize: 14.5,
     fontWeight: "600",
-    letterSpacing: -0.1,
   },
   rowSub: {
     color: colors.textMuted,
-    fontSize: 13,
+    fontSize: 12,
     marginTop: 2,
-    fontWeight: "500",
   },
   rowBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    marginRight: spacing.sm,
   },
   rowBadgeText: {
     fontSize: 11,
     fontWeight: "600",
   },
   iconBtn: {
-    padding: spacing.sm,
-    marginLeft: 4,
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   editActions: {
     flexDirection: "row",
     gap: spacing.sm,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
-  muted: {
+  typeRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  catChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  proGateCard: {
+    marginTop: spacing.lg,
+    alignItems: "center",
+    paddingVertical: spacing.xl,
+  },
+  proGateIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.md,
+  },
+  proGateTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  proGateDesc: {
     color: colors.textMuted,
     fontSize: 13,
     textAlign: "center",
-    paddingVertical: spacing.sm,
+    marginTop: spacing.xs,
+    lineHeight: 19,
   },
-  legalLinksRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
+  subTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: "700",
   },
-  legalLinkBtn: {
-    flex: 1,
-    minWidth: 180,
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingVertical: 11,
-    paddingHorizontal: spacing.md,
-    alignItems: "center",
-  },
-  legalLinkText: {
-    color: colors.primaryLight,
+  subDesc: {
+    color: colors.textMuted,
     fontSize: 13,
-    fontWeight: "600",
-  },
-  logoutWrap: {
-    marginTop: spacing.xl,
-    alignItems: "center",
-  },
-  logoutBtn: {
-    width: "100%",
-    borderColor: colors.borderStrong,
-  },
-  dangerCard: {
-    marginTop: spacing.xl,
-    backgroundColor: colors.expenseBg,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.expenseBorder,
-    padding: spacing.lg,
-  },
-  dangerTitle: {
-    color: colors.expense,
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  dangerDesc: {
-    color: colors.textMuted,
-    fontSize: 12.5,
-    lineHeight: 18,
     marginTop: 4,
-    marginBottom: spacing.md,
+    lineHeight: 18,
   },
-  deleteAccountBtn: {
-    backgroundColor: colors.expense,
-    borderRadius: radius.md,
-    paddingVertical: 13,
-    paddingHorizontal: spacing.lg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteAccountBtnText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  proUpgradeBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    gap: spacing.md,
-  },
-  proBannerIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  proBannerTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  proBannerDesc: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  themeRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  themeOption: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  themeOptionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  themeOptionTitle: {
-    fontSize: 13.5,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  themeOptionTitleActive: {
-    color: colors.primary,
-  },
-  themeOptionDesc: {
-    fontSize: 11.5,
-    color: colors.textMuted,
-    marginTop: 1,
-  },
-  subHeaderRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  subStatusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-  },
-  subStatusText: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-  },
-  subActionsCol: {
-    marginTop: spacing.md,
-    gap: spacing.sm,
-  },
-  subCancelButtonsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  subActions: {
+    marginTop: spacing.lg,
     gap: spacing.sm,
   },
 }));
