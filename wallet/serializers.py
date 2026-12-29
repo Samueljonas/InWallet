@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from users.models import is_user_pro
 from .models import Transaction, Account, Category, Budget
-from .services import TransactionService, DashboardService
+from .services import TransactionService
 
 
 class AccountSerializer(serializers.ModelSerializer):
