@@ -66,6 +66,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'cancel_at_period_end',
         ]
 
+    def validate_email(self, value):
+        cleaned = value.strip().lower()
+        qs = User.objects.filter(email__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Este e-mail já está em uso por outra conta.")
+        return cleaned
+
     def get_profile(self, obj) -> UserProfile:
         profile = getattr(obj, 'profile', None)
         if profile is None:
