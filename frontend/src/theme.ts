@@ -1,14 +1,16 @@
 import { Platform, StatusBar } from "react-native";
 
 /**
- * Design System — Midnight Navy & Royal Blue (Dark) + Crisp Daylight (Light)
+ * Design System — Neutral Industrial
+ * - Dark: Carbon & Brushed Steel
+ * - Light: Architectural Stone & Graphite
  *
- * Paleta oficial da marca:
- * - #0A0F1E (Deep Midnight Navy)
- * - #1B2A41 (Dark Slate Navy)
- * - #3B82F6 (Vibrant Royal Blue)
- * - #94A3B8 (Cool Muted Slate)
- * - #E2E8F0 (Crisp Light Slate)
+ * Paleta neutra, limpa e suave com contraste WCAG AA:
+ * - #111315 (Carbon Charcoal)
+ * - #181B1F (Brushed Dark Steel)
+ * - #566E83 / #3F5264 (Industrial Steel)
+ * - #9CA3AB (Neutral Concrete Grey)
+ * - #F4F5F6 (Architectural Stone)
  */
 
 export type ThemeName = "dark" | "light";
@@ -45,80 +47,80 @@ export interface Palette {
   backdrop: string;
 }
 
-/** Tema escuro (padrão) — Midnight Navy & Royal Blue */
+/** Tema escuro (padrão) — Carbon & Brushed Steel */
 export const darkColors: Palette = {
-  bg: "#0A0F1E",
-  surface: "#1B2A41",
-  surfaceAlt: "#111C2E",
-  surfaceSubtle: "#0E1628",
-  surfaceHover: "#243754",
+  bg: "#111315",
+  surface: "#181B1F",
+  surfaceAlt: "#1F2328",
+  surfaceSubtle: "#14171A",
+  surfaceHover: "#262B31",
 
-  border: "rgba(148, 163, 184, 0.14)",
-  borderStrong: "rgba(148, 163, 184, 0.24)",
-  borderFocus: "#3B82F6",
+  border: "rgba(226, 230, 235, 0.08)",
+  borderStrong: "rgba(226, 230, 235, 0.15)",
+  borderFocus: "#7D93A8",
 
-  text: "#E2E8F0",
-  textMuted: "#94A3B8",
-  textFaint: "#7C8BA1",
+  text: "#ECEEF0",
+  textMuted: "#9CA3AB",
+  textFaint: "#6F7780",
 
-  primary: "#3B82F6",
-  primaryLight: "#60A5FA",
-  primaryDark: "#2563EB",
-  primarySoft: "rgba(59, 130, 246, 0.14)",
-  primaryBorder: "rgba(59, 130, 246, 0.32)",
+  primary: "#566E83",
+  primaryLight: "#8FA5BA",
+  primaryDark: "#435769",
+  primarySoft: "rgba(143, 165, 186, 0.12)",
+  primaryBorder: "rgba(143, 165, 186, 0.24)",
 
-  income: "#10B981",
-  incomeBg: "rgba(16, 185, 129, 0.12)",
-  incomeBorder: "rgba(16, 185, 129, 0.28)",
-  expense: "#F43F5E",
-  expenseBg: "rgba(244, 63, 94, 0.12)",
-  expenseBorder: "rgba(244, 63, 94, 0.28)",
-  warning: "#F59E0B",
-  warningBg: "rgba(245, 158, 11, 0.12)",
+  income: "#5CA889",
+  incomeBg: "rgba(92, 168, 137, 0.11)",
+  incomeBorder: "rgba(92, 168, 137, 0.24)",
+  expense: "#D47474",
+  expenseBg: "rgba(212, 116, 116, 0.11)",
+  expenseBorder: "rgba(212, 116, 116, 0.24)",
+  warning: "#CCA05C",
+  warningBg: "rgba(204, 160, 92, 0.12)",
 
   white: "#FFFFFF",
-  slate800: "#1B2A41",
-  slate900: "#0A0F1E",
+  slate800: "#1E2227",
+  slate900: "#111315",
   onPrimary: "#FFFFFF",
-  backdrop: "rgba(10, 15, 30, 0.78)",
+  backdrop: "rgba(10, 12, 14, 0.72)",
 };
 
-/** Tema claro — Crisp Daylight & Royal Blue (contraste WCAG AA garantido) */
+/** Tema claro — Architectural Stone & Graphite (contraste WCAG AA) */
 export const lightColors: Palette = {
-  bg: "#F1F5F9",
+  bg: "#F4F5F6",
   surface: "#FFFFFF",
-  surfaceAlt: "#E2E8F0",
-  surfaceSubtle: "#F8FAFC",
-  surfaceHover: "#CBD5E1",
+  surfaceAlt: "#ECEEF0",
+  surfaceSubtle: "#F8F9FA",
+  surfaceHover: "#E2E5E9",
 
-  border: "rgba(15, 23, 42, 0.10)",
-  borderStrong: "rgba(15, 23, 42, 0.18)",
-  borderFocus: "#2563EB",
+  border: "rgba(23, 25, 28, 0.08)",
+  borderStrong: "rgba(23, 25, 28, 0.15)",
+  borderFocus: "#465B6E",
 
-  text: "#0A0F1E",
-  textMuted: "#475569",
-  textFaint: "#64748B",
+  text: "#17191C",
+  textMuted: "#59616A",
+  textFaint: "#7B838C",
 
-  primary: "#2563EB",
-  primaryLight: "#1D4ED8",
-  primaryDark: "#1E40AF",
-  primarySoft: "rgba(37, 99, 235, 0.10)",
-  primaryBorder: "rgba(37, 99, 235, 0.26)",
+  primary: "#3F5264",
+  primaryLight: "#566E83",
+  primaryDark: "#2E3E4D",
+  primarySoft: "rgba(63, 82, 100, 0.09)",
+  primaryBorder: "rgba(63, 82, 100, 0.22)",
 
-  income: "#059669",
-  incomeBg: "rgba(5, 150, 105, 0.10)",
-  incomeBorder: "rgba(5, 150, 105, 0.25)",
-  expense: "#E11D48",
-  expenseBg: "rgba(225, 29, 72, 0.09)",
-  expenseBorder: "rgba(225, 29, 72, 0.24)",
-  warning: "#D97706",
-  warningBg: "rgba(217, 119, 6, 0.10)",
+  income: "#2E7D62",
+  incomeBg: "rgba(46, 125, 98, 0.09)",
+  incomeBorder: "rgba(46, 125, 98, 0.22)",
+  expense: "#B54B4B",
+  expenseBg: "rgba(181, 75, 75, 0.08)",
+  expenseBorder: "rgba(181, 75, 75, 0.20)",
+  warning: "#A87B32",
+  warningBg: "rgba(168, 123, 50, 0.10)",
 
   white: "#FFFFFF",
-  slate800: "#1B2A41",
-  slate900: "#0A0F1E",
+  slate800: "#262B31",
+  slate900: "#17191C",
   onPrimary: "#FFFFFF",
-  backdrop: "rgba(15, 23, 42, 0.50)",
+  backdrop: "rgba(17, 19, 21, 0.45)",
 };
 
 export const palettes: Record<ThemeName, Palette> = {
@@ -138,30 +140,30 @@ export function applyThemePalette(name: ThemeName): void {
 
 export const chartPalettes: Record<ThemeName, string[]> = {
   dark: [
-    "#3B82F6",
-    "#38BDF8",
-    "#818CF8",
-    "#2DD4BF",
-    "#60A5FA",
-    "#94A3B8",
-    "#A78BFA",
+    "#7E96AC",
+    "#5CA889",
+    "#B89B72",
+    "#9A8EB5",
+    "#6E859B",
+    "#8D96A0",
+    "#C48A78",
   ],
   light: [
-    "#2563EB",
-    "#0284C7",
-    "#4F46E5",
-    "#0D9488",
-    "#3B82F6",
-    "#64748B",
-    "#7C3AED",
+    "#3F5264",
+    "#2E7D62",
+    "#9E7B47",
+    "#6E6588",
+    "#566E83",
+    "#737C86",
+    "#A36455",
   ],
 };
 
 export const chartPalette = chartPalettes.dark;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const radius = { sm: 8, md: 12, lg: 14, xl: 18, pill: 999 };
-export const maxContentWidth = 720;
+export const radius = { sm: 8, md: 10, lg: 14, xl: 18, pill: 999 };
+export const maxContentWidth = 740;
 
 export const topInset = Platform.select({
   ios: 56,
@@ -174,29 +176,29 @@ export function buildShadows(name: ThemeName) {
   const card = Platform.select({
     web: {
       boxShadow: isDark
-        ? "0 4px 16px rgba(0, 0, 0, 0.28)"
-        : "0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.05)",
+        ? "0 2px 10px rgba(0, 0, 0, 0.22)"
+        : "0 1px 2px rgba(23, 25, 28, 0.04), 0 3px 10px rgba(23, 25, 28, 0.04)",
     } as any,
     default: {
-      shadowColor: isDark ? "#000000" : "#0F172A",
-      shadowOffset: { width: 0, height: isDark ? 4 : 2 },
-      shadowOpacity: isDark ? 0.25 : 0.06,
-      shadowRadius: isDark ? 8 : 6,
-      elevation: isDark ? 3 : 2,
+      shadowColor: isDark ? "#000000" : "#17191C",
+      shadowOffset: { width: 0, height: isDark ? 2 : 1 },
+      shadowOpacity: isDark ? 0.18 : 0.04,
+      shadowRadius: isDark ? 6 : 4,
+      elevation: isDark ? 2 : 1,
     },
   }) as object;
   const hero = Platform.select({
     web: {
       boxShadow: isDark
-        ? "0 12px 32px rgba(0, 0, 0, 0.45)"
-        : "0 12px 32px rgba(15, 23, 42, 0.12)",
+        ? "0 6px 22px rgba(0, 0, 0, 0.32)"
+        : "0 4px 18px rgba(23, 25, 28, 0.07)",
     } as any,
     default: {
-      shadowColor: isDark ? "#000000" : "#0F172A",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: isDark ? 0.4 : 0.12,
-      shadowRadius: 16,
-      elevation: 8,
+      shadowColor: isDark ? "#000000" : "#17191C",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: isDark ? 0.24 : 0.07,
+      shadowRadius: 12,
+      elevation: 4,
     },
   }) as object;
   return { shadowCard: card, shadowHero: hero };

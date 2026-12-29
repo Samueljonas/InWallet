@@ -63,7 +63,7 @@ const ThemeContext = createContext<ThemeContextData>({
 });
 
 /**
- * Provedor de tema (Escuro Midnight Navy / Claro Crisp Daylight).
+ * Provedor de tema Neutral Industrial (Escuro Carbon & Brushed Steel / Claro Architectural Stone).
  * Persiste a escolha do usuário no AsyncStorage e sincroniza a paleta global.
  */
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({

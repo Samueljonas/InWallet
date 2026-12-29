@@ -9,7 +9,7 @@
     "androidNavigationBar": {
       "visible": "always",
       "barStyle": "light-content",
-      "backgroundColor": "#0A0F1E"
+      "backgroundColor": "#111315"
     },
     "ios": {
       "supportsTablet": true,

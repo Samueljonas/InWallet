@@ -65,11 +65,11 @@ export const Button: React.FC<{
   };
 
   const textColors: Record<Variant, string> = {
-    primary: colors.white,
-    success: colors.white,
-    danger: colors.white,
+    primary: colors.onPrimary,
+    success: colors.onPrimary,
+    danger: colors.onPrimary,
     ghost: colors.textMuted,
-    outline: colors.primary,
+    outline: colors.text,
   };
 
   const inactive = disabled || loading;
@@ -310,21 +310,21 @@ const useStyles = createThemedStyles(({ colors }) => ({
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     paddingHorizontal: spacing.md,
   },
   inputRowFocused: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.borderFocus,
+    backgroundColor: colors.surface,
   },
   inputRowError: {
     borderColor: colors.expense,
   },
-  input: { flex: 1, color: colors.text, fontSize: 14.5, paddingVertical: 11 },
-  eye: { color: colors.primary, fontSize: 12, fontWeight: "600" },
+  input: { flex: 1, color: colors.text, fontSize: 14.5, paddingVertical: 12 },
+  eye: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
   fieldError: {
     color: colors.expense,
     fontSize: 12,
@@ -405,7 +405,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
     borderRadius: radius.pill,
@@ -417,7 +417,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.primary,
   },
   chipText: { color: colors.textMuted, fontSize: 13, fontWeight: "500" },
-  chipTextActive: { color: colors.white, fontWeight: "600" },
+  chipTextActive: { color: colors.onPrimary, fontWeight: "600" },
   chipBadge: {
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
