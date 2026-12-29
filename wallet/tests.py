@@ -5,12 +5,9 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Account, Category, Transaction
+from .models import Account, Category
 from .services import (
-    TransactionType,
     BaseTransactionStrategy,
-    IncomeStrategy,
-    ExpenseStrategy,
     TransactionStrategyFactory,
     TransactionService,
     DashboardService,
@@ -96,6 +93,7 @@ class SOLIDPrinciplesUnitTest(TestCase):
         )
         self.account.refresh_from_db()
         self.assertEqual(self.account.balance, Decimal('1500.00'))
+        self.assertEqual(tx.amount, Decimal('500.00'))
 
     def test_srp_transaction_service_update_amount(self):
         tx = TransactionService.create_transaction(

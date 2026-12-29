@@ -1,4 +1,5 @@
 from django.urls import path, include
+from django.views.generic import TemplateView
 from users import api_views as users_api_views
 from . import views
 from . import api_views
@@ -61,6 +62,11 @@ urlpatterns = [
     path('categories/new/', views.CategoryCreateView.as_view(), name='category_create'),
     path('categories/<int:pk>/edit/', views.CategoryUpdateView.as_view(), name='category_edit'),
     path('categories/<int:pk>/delete/', views.CategoryDeleteView.as_view(), name='category_delete'),
+
+    # Public Legal & Play Store Compliance Pages (no auth required)
+    path('privacy-policy/', TemplateView.as_view(template_name='legal/privacy_policy.html'), name='privacy_policy'),
+    path('terms-of-service/', TemplateView.as_view(template_name='legal/terms_of_service.html'), name='terms_of_service'),
+    path('account-deletion/', TemplateView.as_view(template_name='legal/account_deletion.html'), name='account_deletion'),
 
     # API Namespace
     path('api/v1/', include((api_patterns, 'api'), namespace='api')),

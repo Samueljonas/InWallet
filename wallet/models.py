@@ -16,7 +16,7 @@ class Category(models.Model):
     name = models.CharField(max_length=120)
     type = models.CharField(max_length=10, choices=TYPE_CHOICES)
 
-    class   Meta:
+    class Meta:
         unique_together = ('user', 'name', 'type')
 
     def __str__(self):
@@ -26,7 +26,7 @@ class Category(models.Model):
 class Account(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     name = models.CharField(max_length=120)
-    balance = models.DecimalField(max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0.00'))])
+    balance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
 
     def __str__(self):
         return f"{self.name} - {self.user.username}"

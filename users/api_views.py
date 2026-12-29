@@ -1,3 +1,4 @@
+import hmac
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -62,6 +63,12 @@ class UpgradePlanAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
+        if not getattr(settings, 'ALLOW_SIMULATED_BILLING', False):
+            return Response(
+                {'detail': 'Ativação direta desabilitada em produção. Utilize o fluxo oficial de pagamento.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         from datetime import timedelta
         from django.utils import timezone
         from .models import UserProfile
@@ -164,6 +171,11 @@ class SubscriptionCheckoutAPIView(APIView):
         card_data = request.data.get('card')
 
         if payment_method == 'credit_card':
+            if not getattr(settings, 'ALLOW_SIMULATED_BILLING', False):
+                return Response(
+                    {'detail': 'Pagamento direto com cartão requer o checkout hospedado do Stripe.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if not isinstance(card_data, dict):
                 return Response(
                     {'detail': 'Informe os dados do cartão de crédito para prosseguir.'},
@@ -179,12 +191,18 @@ class SubscriptionCheckoutAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        payment = PaymentGatewayService.create_checkout(
-            user=request.user,
-            period=period,
-            payment_method=payment_method,
-            card_data=card_data if payment_method == 'credit_card' else None,
-        )
+        try:
+            payment = PaymentGatewayService.create_checkout(
+                user=request.user,
+                period=period,
+                payment_method=payment_method,
+                card_data=card_data if payment_method == 'credit_card' else None,
+            )
+        except ValueError as exc:
+            return Response(
+                {'detail': str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         profile, _ = UserProfile.objects.get_or_create(user=request.user)
 
         return Response({
@@ -208,6 +226,12 @@ class SubscriptionConfirmAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, external_id, *args, **kwargs):
+        if not getattr(settings, 'ALLOW_SIMULATED_BILLING', False):
+            return Response(
+                {'detail': 'Confirmação manual desabilitada em produção. Aguarde a confirmação via webhook.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         from .models import PaymentTransaction, UserProfile
         from .payment_service import PaymentGatewayService
 
@@ -245,26 +269,55 @@ class PaymentWebhookAPIView(APIView):
         from .models import PaymentTransaction
         from .payment_service import PaymentGatewayService
 
-        expected_secret = getattr(settings, 'PAYMENT_WEBHOOK_SECRET', '')
-        if expected_secret:
-            received_secret = (
-                request.headers.get('X-Webhook-Token')
-                or request.headers.get('asaas-access-token')
-                or request.data.get('webhook_secret')
-                or ''
-            )
-            if received_secret != expected_secret:
+        stripe_sig = request.headers.get('Stripe-Signature', '')
+        stripe_secret = getattr(settings, 'STRIPE_WEBHOOK_SECRET', '')
+
+        if stripe_sig:
+            if not stripe_secret:
                 return Response(
-                    {'detail': 'Assinatura de webhook inválida.'},
+                    {'detail': 'STRIPE_WEBHOOK_SECRET não configurado.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            if not PaymentGatewayService.verify_stripe_signature(
+                request.body, stripe_sig, stripe_secret
+            ):
+                return Response(
+                    {'detail': 'Assinatura Stripe-Signature inválida.'},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            event = request.data.get('type', '')
+            obj = (request.data.get('data') or {}).get('object') or {}
+            metadata = obj.get('metadata') or {}
+            external_id = (
+                obj.get('client_reference_id')
+                or metadata.get('external_id')
+            )
+        else:
+            expected_secret = getattr(settings, 'PAYMENT_WEBHOOK_SECRET', '')
+            if not expected_secret and not settings.DEBUG:
+                return Response(
+                    {'detail': 'Webhook não configurado neste ambiente.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            if expected_secret:
+                received_secret = (
+                    request.headers.get('X-Webhook-Token')
+                    or request.headers.get('asaas-access-token')
+                    or request.data.get('webhook_secret')
+                    or ''
+                )
+                if not hmac.compare_digest(str(received_secret), str(expected_secret)):
+                    return Response(
+                        {'detail': 'Assinatura de webhook inválida.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
 
-        event = request.data.get('event', 'PAYMENT_CONFIRMED')
-        external_id = (
-            request.data.get('external_id')
-            or (request.data.get('payment') or {}).get('externalReference')
-            or (request.data.get('payment') or {}).get('id')
-        )
+            event = request.data.get('event', 'PAYMENT_CONFIRMED')
+            external_id = (
+                request.data.get('external_id')
+                or (request.data.get('payment') or {}).get('externalReference')
+                or (request.data.get('payment') or {}).get('id')
+            )
 
         if not external_id:
             return Response(
@@ -279,8 +332,15 @@ class PaymentWebhookAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if event in ('PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'checkout.session.completed'):
+        if event in (
+            'PAYMENT_CONFIRMED',
+            'PAYMENT_RECEIVED',
+            'checkout.session.completed',
+            'invoice.paid',
+        ):
             payment = PaymentGatewayService.confirm_payment(payment)
+        elif event in ('customer.subscription.deleted', 'PAYMENT_REFUNDED'):
+            PaymentGatewayService.cancel_subscription(payment.user, immediate=True)
 
         return Response({'status': 'processed', 'payment_status': payment.status}, status=status.HTTP_200_OK)
 

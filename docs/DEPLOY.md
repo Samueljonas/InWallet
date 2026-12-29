@@ -25,8 +25,14 @@ DB_PASS=senha_forte_postgres
 DB_HOST=db
 DB_PORT=5432
 
-# Gateway de Pagamento & Pix EMV
-PAYMENT_WEBHOOK_SECRET=segredo_webhook_asaas_ou_stripe
+# Gateway de Pagamento, Stripe & Pix EMV
+ALLOW_SIMULATED_BILLING=False
+PAYMENT_WEBHOOK_SECRET=segredo_webhook_asaas_ou_interno
+STRIPE_SECRET_KEY=sk_live_sua_chave_stripe
+STRIPE_WEBHOOK_SECRET=whsec_seu_segredo_webhook_stripe
+STRIPE_PRICE_ID_MONTHLY=price_1Us3mn3HkP0QvnNQvscrLjHc
+STRIPE_PRICE_ID_YEARLY=price_1Us3mq3HkP0QvnNQwwoHpS2m
+FRONTEND_WEB_URL=https://app.seudominio.com.br
 PIX_MERCHANT_KEY=sua_chave_pix@dominio.com.br
 PIX_MERCHANT_CITY=SAO PAULO
 
@@ -43,7 +49,7 @@ DEFAULT_FROM_EMAIL=InWallet <noreply@seudominio.com.br>
 
 ## 2. Deploy com Docker & Docker Compose (VPS / Cloud)
 
-O projeto já conta com [`DockerFile`](../DockerFile), [`docker-compose.yml`](../docker-compose.yml) e [`.dockerignore`](../.dockerignore) configurados com:
+O projeto já conta com [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml) e [`.dockerignore`](../.dockerignore) configurados com:
 - Usuário não-root (`appuser`)
 - Coleta automática de estáticos (`WhiteNoise`)
 - Migrações automáticas na inicialização (`python manage.py migrate --noinput`)

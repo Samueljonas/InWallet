@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Any, Dict, List
+from typing import Any, Dict
 from django.db.models import Sum, Case, When, F, DecimalField
 from django.db.models.functions import TruncMonth
 from wallet.models import Transaction, Account, Budget

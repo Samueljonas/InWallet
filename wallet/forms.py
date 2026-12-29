@@ -1,7 +1,6 @@
 from django import forms
 from .models import Transaction, Category, Account
 from django.utils import timezone # Importar timezone
-from django.forms.widgets import NumberInput
 
 class ExpenseForm(forms.ModelForm):
     """
