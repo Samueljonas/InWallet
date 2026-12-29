@@ -53,7 +53,7 @@ InWallet/
 ├── AGENTS.md               # Diretrizes de engenharia e agentes do workspace
 ├── .agents/skills/         # Agentes especializados (backend, mobile UI/UX, segurança, QA)
 ├── docs/                   # Documentação de deploy e documentos legais (Privacidade / Termos)
-├── DockerFile              # Imagem de produção do backend
+├── Dockerfile              # Imagem de produção do backend
 └── docker-compose.yml      # Orquestração PostgreSQL + Backend
 ```
 
