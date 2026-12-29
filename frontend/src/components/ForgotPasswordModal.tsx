@@ -273,7 +273,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
 const useStyles = createThemedStyles(({ colors }) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(10, 15, 30, 0.72)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
     alignItems: "center",
   },

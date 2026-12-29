@@ -24,7 +24,7 @@ O projeto segue arquitetura **cliente-servidor desacoplada** e aplica princípio
 - **Layout Adaptativo (`frontend/App.tsx`)**: alterna automaticamente entre `TabBar` inferior (mobile) e `Sidebar` lateral (telas $\ge$ 840px).
 - **Armazenamento Seguro (`frontend/src/api/client.ts`)**: tokens JWT armazenados via `expo-secure-store` (Keychain no iOS / KeyStore no Android), com fallback controlado para `AsyncStorage` na Web.
 - **Refresh Token com Lock de Concorrência (`frontend/src/api/client.ts`)**: interceptador Axios compartilha uma única `refreshPromise` quando múltiplas requisições simultâneas retornam `401`.
-- **Context API & Engine de Temas (`frontend/src/contexts/`)**: `AuthContext` para sessão e `ThemeContext` com `createThemedStyles` (cache de `StyleSheet` para temas `dark` e `light`).
+- **Context API & Design System Neutral Industrial (`frontend/src/contexts/`, `frontend/src/theme.ts`)**: `AuthContext` para sessão e `ThemeContext` com `createThemedStyles` (cache de `StyleSheet` para os temas **Carbon & Brushed Steel** escuro e **Architectural Stone** claro).
 
 ## Tecnologias Utilizadas
 
@@ -50,6 +50,8 @@ InWallet/
 │       ├── contexts/       # AuthContext e ThemeContext
 │       ├── components/     # Charts, Modais (Upgrade, Importação OFX/CSV, Legal), UI base
 │       └── screens/        # Login, Register, Dashboard, Transactions, NewTransaction, Manage
+├── AGENTS.md               # Diretrizes de engenharia e agentes do workspace
+├── .agents/skills/         # Agentes especializados (backend, mobile UI/UX, segurança, QA)
 ├── docs/                   # Documentação de deploy e documentos legais (Privacidade / Termos)
 ├── DockerFile              # Imagem de produção do backend
 └── docker-compose.yml      # Orquestração PostgreSQL + Backend
@@ -85,8 +87,33 @@ npm install
 npx expo start
 ```
 
-- Pressione `a` para Android, `i` para iOS, `w` para Web ou escaneie o QR Code no **Expo Go** (na mesma rede Wi-Fi do backend).
-- Opcionalmente, defina `EXPO_PUBLIC_API_URL` para apontar explicitamente para a URL do backend.
+- **Celular físico (Expo Go):** conecte o celular na mesma rede Wi-Fi do computador onde o backend está rodando em `0.0.0.0:8000` e escaneie o QR Code. O app descobre automaticamente o IP do servidor Metro; se preferir, defina explicitamente:
+  ```bash
+  EXPO_PUBLIC_API_URL=http://SEU_IP_LOCAL:8000 npx expo start
+  ```
+- **Emulador / Web:** pressione `a` (Android), `i` (iOS) ou `w` (Web) no terminal do Expo, ou execute diretamente `npm run android`, `npm run ios` ou `npm run web`.
+
+## Como Usar o Aplicativo
+
+1. **Cadastro e Login:** crie uma conta na tela de cadastro ou entre com suas credenciais. Os tokens JWT são armazenados de forma criptografada no aparelho (`expo-secure-store`) e renovados automaticamente em segundo plano.
+2. **Início (Dashboard):**
+   - Acompanhe o **saldo total acumulado**, receitas, despesas e saldo líquido do período.
+   - Use o **seletor de mês** para navegar pelo histórico (toque no mês para voltar ao período atual) e arraste a tela para baixo (**Pull-to-Refresh**) para atualizar os dados.
+   - Visualize gráficos de **distribuição por categoria**, **evolução mensal** e o progresso das **metas de gastos**.
+   - Alterne entre o tema escuro (*Carbon & Brushed Steel*) e claro (*Architectural Stone*) pelo ícone de sol/lua no topo (ou na `Sidebar` no desktop).
+3. **Novo Lançamento (`+`):**
+   - Toque no botão flutuante **`+`** (mobile) ou **`Nova Transação`** (desktop) para registrar receitas ou despesas.
+   - Escolha entre lançamento **único**, **parcelado** (divide o valor em até 48x com ajuste exato de centavos na 1ª parcela) ou **recorrente/fixo** (repete o valor nos meses seguintes).
+   - Toque em qualquer lançamento existente para editar ou excluir com recálculo automático do saldo.
+4. **Extrato:**
+   - Filtre lançamentos por **mês**, **tipo** (Todas / Despesas / Receitas), **conta** ou **busca textual**.
+   - Importe extratos bancários **.OFX ou .CSV** (com deduplicação automática e categorização inteligente) ou exporte o extrato filtrado em **CSV**.
+5. **Ajustes / Gerenciar:**
+   - Crie, edite e exclua **Contas bancárias**, **Categorias** e **Metas de orçamento** por categoria de despesa.
+   - Gerencie a assinatura **InWallet PRO** (plano Gratuito permite até 2 contas; PRO desbloqueia contas ilimitadas e recursos avançados com checkout Pix BR Code ou cartão).
+   - Acesse **Política de Privacidade**, **Termos de Uso**, **Logout** e **Exclusão definitiva de conta** (LGPD).
+
+> **Layout Responsivo:** em telas menores que `840px` o app exibe a barra inferior (`TabBar`) com botão `+` flutuante; em tablets e navegadores desktop ($\ge 840px$) a navegação alterna automaticamente para a `Sidebar` lateral.
 
 ### 3. Docker Compose (PostgreSQL + Backend)
 

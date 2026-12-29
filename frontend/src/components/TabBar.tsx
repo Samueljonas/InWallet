@@ -41,7 +41,7 @@ export const TabBar: React.FC<{
           <Icon
             name={item.icon}
             size={17}
-            color={active ? colors.white : colors.textMuted}
+            color={active ? colors.onPrimary : colors.textMuted}
           />
         </View>
         <Text style={[styles.label, active && styles.labelActive]}>
@@ -76,7 +76,7 @@ export const TabBar: React.FC<{
   );
 };
 
-const useStyles = createThemedStyles(({ colors }) => ({
+const useStyles = createThemedStyles(({ colors, isDark }) => ({
   outerContainer: {
     position: "absolute",
     left: 0,
@@ -86,7 +86,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     paddingTop: 4,
     paddingBottom: Platform.select({
       ios: 26,
-      android: 22,
+      android: 20,
       default: 16,
     }),
     backgroundColor: "transparent",
@@ -98,7 +98,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     maxWidth: 460,
     alignItems: "flex-end",
     justifyContent: "center",
-    marginBottom: 12,
+    marginBottom: 10,
     paddingRight: 4,
     zIndex: 20,
   },
@@ -109,21 +109,23 @@ const useStyles = createThemedStyles(({ colors }) => ({
     width: "100%",
     maxWidth: 460,
     backgroundColor: colors.surface,
-    borderRadius: 999,
-    paddingVertical: 10,
+    borderRadius: 22,
+    paddingVertical: 8,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     ...Platform.select({
       web: {
-        boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
+        boxShadow: isDark
+          ? "0 8px 24px rgba(0, 0, 0, 0.34)"
+          : "0 6px 20px rgba(23, 25, 28, 0.08)",
       } as any,
       default: {
-        shadowColor: "#000000",
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.4,
-        shadowRadius: 16,
-        elevation: 14,
+        shadowColor: isDark ? "#000000" : "#17191C",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: isDark ? 0.28 : 0.08,
+        shadowRadius: 12,
+        elevation: 8,
       },
     }),
   },
@@ -132,14 +134,14 @@ const useStyles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 4,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
   },
   itemActive: {},
   iconWrap: {
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: radius.pill,
-    marginBottom: 4,
+    borderRadius: radius.md,
+    marginBottom: 3,
     backgroundColor: "transparent",
   },
   iconWrapActive: {
@@ -147,7 +149,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
   },
   label: {
     color: colors.textMuted,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "500",
   },
   labelActive: {
@@ -155,22 +157,26 @@ const useStyles = createThemedStyles(({ colors }) => ({
     fontWeight: "600",
   },
   fab: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     backgroundColor: colors.primary,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
     alignItems: "center",
     justifyContent: "center",
     ...Platform.select({
       web: {
-        boxShadow: "0 8px 24px rgba(59, 130, 246, 0.42)",
+        boxShadow: isDark
+          ? "0 6px 18px rgba(0, 0, 0, 0.35)"
+          : "0 6px 16px rgba(23, 25, 28, 0.14)",
       } as any,
       default: {
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.38,
-        shadowRadius: 10,
-        elevation: 10,
+        shadowColor: isDark ? "#000000" : "#17191C",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: isDark ? 0.3 : 0.14,
+        shadowRadius: 8,
+        elevation: 6,
       },
     }),
   },

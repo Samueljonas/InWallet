@@ -168,7 +168,7 @@ export const LegalModal: React.FC<{
 const useStyles = createThemedStyles(({ colors }) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: colors.backdrop,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: spacing.lg,

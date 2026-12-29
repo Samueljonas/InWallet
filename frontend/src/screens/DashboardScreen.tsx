@@ -309,7 +309,7 @@ export const DashboardScreen: React.FC<Props> = ({
                         pct >= 100
                           ? colors.expense
                           : pct >= 75
-                          ? "#F59E0B"
+                          ? colors.warning
                           : colors.income;
                       const clampedWidth = Math.min(100, Math.max(4, pct));
                       return (
@@ -532,14 +532,14 @@ const useStyles = createThemedStyles(({ colors }) => ({
     marginTop: spacing.md,
   },
 
-  // Hero Card (Midnight Navy & Royal Blue)
+  // Hero Card (Neutral Industrial)
   heroCard: {
     marginTop: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
     padding: spacing.xl,
     borderWidth: 1,
-    borderColor: colors.primaryBorder,
+    borderColor: colors.borderStrong,
   },
   heroTopRow: {
     flexDirection: "row",
@@ -558,6 +558,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     fontSize: 30,
     fontWeight: "700",
     letterSpacing: -0.6,
+    fontVariant: ["tabular-nums"],
     marginTop: 4,
   },
   chipMonth: {
