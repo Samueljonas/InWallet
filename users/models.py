@@ -72,6 +72,7 @@ class PaymentTransaction(models.Model):
     METHOD_CHOICES = (
         ('pix', 'Pix'),
         ('credit_card', 'Cartão de Crédito'),
+        ('stripe', 'Stripe Checkout'),
     )
     PERIOD_CHOICES = (
         ('monthly', 'Mensal'),

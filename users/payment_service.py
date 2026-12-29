@@ -1,3 +1,10 @@
+import hashlib
+import hmac
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -12,10 +19,10 @@ class PaymentGatewayService:
     """
     Serviço de Gateway de Pagamentos e Gestão de Assinaturas (InWallet PRO).
     Responsável por:
-      1. Geração de payload Pix EMVCo / BR Code (padrão BACEN com CRC16-CCITT).
-      2. Criação e confirmação idempotente de transações de checkout.
-      3. Troca de ciclo de assinatura (Mensal ⇄ Anual).
-      4. Cancelamento agendado ao fim do período vigente ou cancelamento imediato.
+      1. Integração oficial com Stripe Checkout (modo assinatura recorrente) e validação HMAC Stripe-Signature.
+      2. Geração de payload Pix EMVCo / BR Code (padrão BACEN com CRC16-CCITT).
+      3. Criação e confirmação idempotente de transações de checkout.
+      4. Troca de ciclo de assinatura (Mensal ⇄ Anual) e cancelamento agendado/imediato.
     """
 
     PLAN_PRICES = {
@@ -80,6 +87,103 @@ class PaymentGatewayService:
         return body + crc
 
     @classmethod
+    def get_stripe_price_id(cls, period: str) -> str:
+        if period == 'monthly':
+            return getattr(settings, 'STRIPE_PRICE_ID_MONTHLY', 'price_1Us3mn3HkP0QvnNQvscrLjHc')
+        return getattr(settings, 'STRIPE_PRICE_ID_YEARLY', 'price_1Us3mq3HkP0QvnNQwwoHpS2m')
+
+    @classmethod
+    def create_stripe_checkout_url(cls, user, external_id: str, period: str) -> tuple[str, str]:
+        """
+        Cria uma sessão hospedada no Stripe Checkout (`POST /v1/checkout/sessions`)
+        e retorna `(session_id, checkout_url)`.
+        """
+        secret_key = getattr(settings, 'STRIPE_SECRET_KEY', '').strip()
+        if not secret_key:
+            raise ValueError("STRIPE_SECRET_KEY não configurada no servidor.")
+
+        price_id = cls.get_stripe_price_id(period)
+        base_web_url = getattr(settings, 'FRONTEND_WEB_URL', 'http://localhost:19006').rstrip('/')
+
+        form_params = {
+            'mode': 'subscription',
+            'line_items[0][price]': price_id,
+            'line_items[0][quantity]': '1',
+            'client_reference_id': external_id,
+            'metadata[external_id]': external_id,
+            'metadata[user_id]': str(user.pk),
+            'metadata[period]': period,
+            'success_url': f"{base_web_url}/?checkout=success&ext={external_id}",
+            'cancel_url': f"{base_web_url}/?checkout=canceled",
+        }
+        if getattr(user, 'email', ''):
+            form_params['customer_email'] = user.email
+
+        encoded = urllib.parse.urlencode(form_params).encode('utf-8')
+        req = urllib.request.Request(
+            'https://api.stripe.com/v1/checkout/sessions',
+            data=encoded,
+            method='POST',
+            headers={
+                'Authorization': f'Bearer {secret_key}',
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                payload = json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode('utf-8', errors='ignore')
+            raise ValueError(f"Falha ao criar sessão no Stripe: {err_body or exc.reason}") from exc
+        except urllib.error.URLError as exc:
+            raise ValueError(f"Erro de conexão com o Stripe: {exc.reason}") from exc
+
+        checkout_url = payload.get('url') or ''
+        session_id = payload.get('id') or external_id
+        if not checkout_url:
+            raise ValueError("O Stripe não retornou uma URL de checkout válida.")
+        return session_id, checkout_url
+
+    @staticmethod
+    def verify_stripe_signature(
+        raw_body: bytes,
+        sig_header: str,
+        secret: str,
+        tolerance: int = 300,
+    ) -> bool:
+        """
+        Valida o cabeçalho `Stripe-Signature` (`t=<ts>,v1=<hmac_sha256>`)
+        em tempo constante com janela anti-replay (padrão 300s).
+        """
+        if not sig_header or not secret:
+            return False
+
+        timestamp_str = ''
+        signatures: list[str] = []
+        for part in sig_header.split(','):
+            k, _, v = part.strip().partition('=')
+            if k == 't':
+                timestamp_str = v
+            elif k == 'v1' and v:
+                signatures.append(v)
+
+        if not timestamp_str or not signatures or not timestamp_str.isdigit():
+            return False
+
+        ts = int(timestamp_str)
+        if tolerance > 0 and abs(int(time.time()) - ts) > tolerance:
+            return False
+
+        signed_payload = f"{timestamp_str}.".encode('utf-8') + raw_body
+        expected = hmac.new(
+            secret.encode('utf-8'),
+            signed_payload,
+            hashlib.sha256,
+        ).hexdigest()
+
+        return any(hmac.compare_digest(expected, candidate) for candidate in signatures)
+
+    @classmethod
     @db_transaction.atomic
     def create_checkout(
         cls,
@@ -90,29 +194,39 @@ class PaymentGatewayService:
     ) -> PaymentTransaction:
         if period not in cls.PLAN_PRICES:
             period = 'yearly'
-        if payment_method not in ('pix', 'credit_card'):
+        if payment_method not in ('pix', 'credit_card', 'stripe'):
             payment_method = 'pix'
 
         amount = cls.PLAN_PRICES[period]
         external_id = f"inw_{uuid.uuid4().hex[:20]}"
         pix_payload = None
+        checkout_url = None
+        provider = getattr(settings, 'PAYMENT_PROVIDER', 'inwallet_pay')
 
-        if payment_method == 'pix':
+        if payment_method == 'stripe':
+            provider = 'stripe'
+            _, checkout_url = cls.create_stripe_checkout_url(user, external_id, period)
+        elif payment_method == 'pix':
             pix_payload = cls.generate_pix_brcode(external_id, amount)
 
         payment = PaymentTransaction.objects.create(
             user=user,
             external_id=external_id,
-            provider=getattr(settings, 'PAYMENT_PROVIDER', 'inwallet_pay'),
+            provider=provider,
             payment_method=payment_method,
             period=period,
             amount=amount,
             status='pending',
             pix_payload=pix_payload,
+            checkout_url=checkout_url,
         )
 
-        # Em checkout via cartão, liquida a transação na mesma transação atômica
-        if payment_method == 'credit_card' and card_data:
+        # Em ambiente de desenvolvimento/teste simulado, liquida cartão imediatamente
+        if (
+            payment_method == 'credit_card'
+            and card_data
+            and getattr(settings, 'ALLOW_SIMULATED_BILLING', False)
+        ):
             cls.confirm_payment(payment)
 
         return payment
@@ -136,7 +250,6 @@ class PaymentGatewayService:
         profile, _ = UserProfile.objects.select_for_update().get_or_create(user=locked_payment.user)
         days = cls.PLAN_DAYS.get(locked_payment.period, 365)
 
-        # Se o usuário já está ativo no PRO, soma os novos dias ao final da vigência atual
         base_date = now
         if profile.plan == 'pro' and profile.plan_expires_at and profile.plan_expires_at > now:
             base_date = profile.plan_expires_at

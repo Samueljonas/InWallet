@@ -1,7 +1,6 @@
 from pathlib import Path
 from datetime import timedelta
 import environ
-import os
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -15,6 +14,11 @@ env = environ.Env(
     DB_HOST=(str, 'localhost'),
     DB_PORT=(str, '5432'),
     PAYMENT_WEBHOOK_SECRET=(str, ''),
+    STRIPE_SECRET_KEY=(str, ''),
+    STRIPE_WEBHOOK_SECRET=(str, ''),
+    STRIPE_PRICE_ID_MONTHLY=(str, 'price_1Us3mn3HkP0QvnNQvscrLjHc'),
+    STRIPE_PRICE_ID_YEARLY=(str, 'price_1Us3mq3HkP0QvnNQwwoHpS2m'),
+    FRONTEND_WEB_URL=(str, 'http://localhost:19006'),
     PIX_MERCHANT_KEY=(str, 'pagamentos@inwallet.app'),
     PIX_MERCHANT_CITY=(str, 'SAO PAULO'),
     EMAIL_HOST=(str, ''),
@@ -40,6 +44,7 @@ INSTALLED_APPS = [
     # Third-party apps
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     # Local apps
     'wallet',
@@ -122,7 +127,14 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_REDIRECT_URL = 'wallet:dashboard'
@@ -140,10 +152,16 @@ if env('EMAIL_HOST'):
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
-# Payment Gateway Settings
+# Payment Gateway & Stripe Settings
 PAYMENT_WEBHOOK_SECRET = env('PAYMENT_WEBHOOK_SECRET')
+STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY')
+STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET')
+STRIPE_PRICE_ID_MONTHLY = env('STRIPE_PRICE_ID_MONTHLY')
+STRIPE_PRICE_ID_YEARLY = env('STRIPE_PRICE_ID_YEARLY')
+FRONTEND_WEB_URL = env('FRONTEND_WEB_URL')
 PIX_MERCHANT_KEY = env('PIX_MERCHANT_KEY')
 PIX_MERCHANT_CITY = env('PIX_MERCHANT_CITY')
+ALLOW_SIMULATED_BILLING = env.bool('ALLOW_SIMULATED_BILLING', default=DEBUG)
 
 # REST Framework Configuration (Stateless JWT + Browsable Session + Rate Limiting)
 REST_FRAMEWORK = {
@@ -171,7 +189,7 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': False,
+    'BLACKLIST_AFTER_ROTATION': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 

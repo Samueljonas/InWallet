@@ -1,5 +1,4 @@
 from decimal import Decimal
-from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -274,6 +273,149 @@ class UserAPITests(APITestCase):
         self.assertEqual(cancel_now_res.status_code, status.HTTP_200_OK)
         self.assertEqual(cancel_now_res.data['plan'], 'free')
         self.assertFalse(cancel_now_res.data['is_pro'])
+
+    def test_stripe_checkout_and_signed_webhook_lifecycle(self):
+        import hashlib
+        import hmac
+        import json
+        import time
+        from unittest.mock import patch, MagicMock
+        from django.test import override_settings
+
+        user = User.objects.create_user(
+            username='stripe_user',
+            email='stripe@example.com',
+            password='MyPassword123!',
+        )
+        self.client.force_authenticate(user=user)
+
+        fake_stripe_resp = MagicMock()
+        fake_stripe_resp.read.return_value = json.dumps({
+            'id': 'cs_test_123456',
+            'url': 'https://checkout.stripe.com/c/pay/cs_test_123456',
+        }).encode('utf-8')
+        fake_stripe_resp.__enter__.return_value = fake_stripe_resp
+
+        with override_settings(
+            STRIPE_SECRET_KEY='sk_test_fake_key',
+            STRIPE_WEBHOOK_SECRET='whsec_test_secret',
+        ):
+            with patch('urllib.request.urlopen', return_value=fake_stripe_resp):
+                checkout_res = self.client.post(
+                    '/accounts/api/v1/auth/subscription/checkout/',
+                    {'period': 'monthly', 'payment_method': 'stripe'},
+                    format='json',
+                )
+
+            self.assertEqual(checkout_res.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(
+                checkout_res.data['checkout_url'],
+                'https://checkout.stripe.com/c/pay/cs_test_123456',
+            )
+            external_id = checkout_res.data['external_id']
+
+            # Webhook Stripe com assinatura HMAC-SHA256 válida
+            self.client.force_authenticate(user=None)
+            event_payload = {
+                'type': 'checkout.session.completed',
+                'data': {
+                    'object': {
+                        'id': 'cs_test_123456',
+                        'client_reference_id': external_id,
+                        'metadata': {'external_id': external_id},
+                    }
+                },
+            }
+            raw_body = json.dumps(event_payload).encode('utf-8')
+            ts = str(int(time.time()))
+            sig = hmac.new(
+                b'whsec_test_secret',
+                f"{ts}.".encode('utf-8') + raw_body,
+                hashlib.sha256,
+            ).hexdigest()
+
+            bad_res = self.client.generic(
+                'POST',
+                '/accounts/api/v1/auth/subscription/webhook/',
+                raw_body,
+                content_type='application/json',
+                HTTP_STRIPE_SIGNATURE=f't={ts},v1=assinatura_invalida',
+            )
+            self.assertEqual(bad_res.status_code, status.HTTP_403_FORBIDDEN)
+
+            ok_res = self.client.generic(
+                'POST',
+                '/accounts/api/v1/auth/subscription/webhook/',
+                raw_body,
+                content_type='application/json',
+                HTTP_STRIPE_SIGNATURE=f't={ts},v1={sig}',
+            )
+            self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+            user.profile.refresh_from_db()
+            self.assertTrue(user.profile.is_pro)
+            self.assertEqual(user.profile.billing_cycle, 'monthly')
+
+    def test_production_blocks_simulated_billing_and_raw_cards(self):
+        from django.test import override_settings
+
+        user = User.objects.create_user(
+            username='prod_guard_user',
+            email='prodguard@example.com',
+            password='MyPassword123!',
+        )
+        self.client.force_authenticate(user=user)
+
+        with override_settings(ALLOW_SIMULATED_BILLING=False):
+            up_res = self.client.post(
+                '/accounts/api/v1/auth/subscription/upgrade/',
+                {'period': 'yearly'},
+                format='json',
+            )
+            self.assertEqual(up_res.status_code, status.HTTP_403_FORBIDDEN)
+
+            card_res = self.client.post(
+                '/accounts/api/v1/auth/subscription/checkout/',
+                {
+                    'period': 'monthly',
+                    'payment_method': 'credit_card',
+                    'card': {'number': '4242424242424242', 'holder_name': 'TEST', 'expiry': '12/30', 'cvv': '123'},
+                },
+                format='json',
+            )
+            self.assertEqual(card_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_jwt_refresh_token_blacklist_prevents_reuse(self):
+        User.objects.create_user(
+            username='jwt_rot_user',
+            email='jwtrot@example.com',
+            password='MyPassword123!',
+        )
+        login_res = self.client.post(
+            '/accounts/api/v1/auth/token/',
+            {'username': 'jwt_rot_user', 'password': 'MyPassword123!'},
+            format='json',
+        )
+        old_refresh = login_res.data['refresh']
+
+        first_refresh = self.client.post(
+            '/accounts/api/v1/auth/token/refresh/',
+            {'refresh': old_refresh},
+            format='json',
+        )
+        self.assertEqual(first_refresh.status_code, status.HTTP_200_OK)
+
+        # Reutilizar o refresh token antigo deve falhar com 401 (blacklist ativo)
+        reused_refresh = self.client.post(
+            '/accounts/api/v1/auth/token/refresh/',
+            {'refresh': old_refresh},
+            format='json',
+        )
+        self.assertEqual(reused_refresh.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_public_play_store_legal_pages_are_accessible(self):
+        for path in ('/privacy-policy/', '/terms-of-service/', '/account-deletion/'):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
 
 
 
