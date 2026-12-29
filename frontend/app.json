@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.inwallet.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "userInterfaceStyle": "automatic",
       "adaptiveIcon": {
         "backgroundColor": "#111315",
@@ -39,6 +39,11 @@
     },
     "plugins": [
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "81bdcaa0-2844-4f88-8e80-581f02e2debc"
+      }
+    }
   }
 }
